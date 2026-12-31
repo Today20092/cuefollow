@@ -1020,7 +1020,11 @@ class Prompter:
                     return {"takes": report.take_list(TAKES)}
                 found = report.take_report(TAKES, given.get("take"))
                 if not found:
-                    raise Refused("no_take", "There is no such take.", next=[{"run": "cuefollow takes"}])
+                    raise Refused(
+                        "no_take",
+                        "No such take. A take is kept once someone has read out loud.",
+                        next=[{"run": "cuefollow takes"}],
+                    )
                 return found
             case "read":
                 file = script_file(given["name"])

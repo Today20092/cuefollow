@@ -4,17 +4,17 @@
 
 [Set it up](#set-it-up) · [Use it](#use-it) · [How it works](docs/how-it-works.md) · [Use another speech model](docs/models.md)
 
-<img src="docs/images/prompter.png" alt="The prompter screen: a stage note in orange, the words to say in white, and the time left" width="720" height="422">
-
 > The Elgato Prompter application sucks, and the voice thing never has worked for me. I bought this two years ago, really excited about the teleprompter and being able to use it with my voice and have it track my words. But they never ended up making it good for Windows.
 >
 > So this is now using any model you'd like, extremely fast, very light, very friendly, and it works on Windows. And it was made in less than a few hours.
 >
 > Ayoub
 
-*AI wrote everything below this line, and most of the code.*
+*AI wrote the code and everything below this line.*
 
 ---
+
+<img src="docs/images/prompter.png" alt="The prompter screen: a stage note in orange, the words to say in white, and the time left" width="720" height="422">
 
 Read out loud and the text keeps up. Stop, talk about something else, or go back three paragraphs and start again: it finds you.
 
