@@ -1,0 +1,29 @@
+[project]
+name = "cuefollow"
+description = "A free teleprompter that follows your voice, for the Elgato Prompter on Windows."
+readme = "README.md"
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY.md", "src/cuefollow/engine/LICENSE"]
+requires-python = ">=3.14"
+dependencies = ["sounddevice==0.5.*"]
+dynamic = ["version"]
+classifiers = ["Operating System :: Microsoft :: Windows"]
+
+[project.urls]
+Repository = "https://github.com/Today20092/cuefollow"
+
+[project.scripts]
+cuefollow = "cuefollow.prompter:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/cuefollow/__init__.py"
+
+[dependency-groups]
+dev = ["ruff", "ty"]
+
+[tool.ruff]
+line-length = 110

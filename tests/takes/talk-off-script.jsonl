@@ -1,0 +1,19 @@
+{"script": "Aside", "text": "# Bread day\n\nThe oven takes an hour to get hot. I mix flour and water while I wait.\n\nSalt goes in after the dough has rested. Then I fold it four times and leave it alone.\n\nA sharp blade makes the clean cut on top. Twenty minutes later the kitchen smells wonderful.\n", "started": 1800000012.2, "at": 24, "expect": 34, "expect_words": "leave it alone", "t": 3.2, "heard": ["salt", "goes", "in", "after", "the", "dough", "has", "rested"], "ignore": 0, "paused": false}
+{"t": 4.3, "from": 8, "words": ["hang"], "at": 24}
+{"t": 4.6, "from": 9, "words": ["on"], "at": 24}
+{"t": 4.9, "from": 10, "words": ["somebody"], "at": 24}
+{"t": 5.2, "from": 11, "words": ["is"], "at": 24}
+{"t": 5.5, "from": 12, "words": ["ringing"], "at": 24}
+{"t": 5.8, "from": 13, "words": ["the"], "at": 24}
+{"t": 6.1, "from": 14, "words": ["doorbell"], "at": 24}
+{"t": 6.4, "from": 15, "words": ["again"], "at": 24}
+{"t": 7.5, "from": 16, "words": ["then"], "at": 24}
+{"t": 7.8, "from": 17, "words": ["I"], "at": 26}
+{"t": 8.1, "from": 18, "words": ["fold"], "at": 27}
+{"t": 8.4, "from": 19, "words": ["it"], "at": 28}
+{"t": 8.7, "from": 20, "words": ["four"], "at": 29}
+{"t": 9.0, "from": 21, "words": ["times"], "at": 30}
+{"t": 9.3, "from": 22, "words": ["and"], "at": 31}
+{"t": 9.6, "from": 23, "words": ["leave"], "at": 32}
+{"t": 9.9, "from": 24, "words": ["it"], "at": 33}
+{"t": 10.2, "from": 25, "words": ["alone"], "at": 34}

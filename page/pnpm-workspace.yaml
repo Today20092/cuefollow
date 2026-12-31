@@ -1,0 +1,4 @@
+allowBuilds:
+  esbuild: true
+  "@ui-sdk/core": false
+  skills: false

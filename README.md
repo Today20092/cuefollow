@@ -1,0 +1,85 @@
+# CueFollow
+
+**A free teleprompter that follows your voice, for the Elgato Prompter on Windows.**
+
+[Set it up](#set-it-up) · [Use it](#use-it) · [How it works](docs/how-it-works.md) · [Use another speech model](docs/models.md)
+
+<img src="docs/images/prompter.png" alt="The prompter screen: a stage note in orange, the words to say in white, and the time left" width="720" height="422">
+
+> The Elgato Prompter application sucks, and the voice thing never has worked for me. I bought this two years ago, really excited about the teleprompter and being able to use it with my voice and have it track my words. But they never ended up making it good for Windows.
+>
+> So this is now using any model you'd like, extremely fast, very light, very friendly, and it works on Windows. And it was made in less than a few hours.
+>
+> Ayoub
+
+*AI wrote everything below this line, and most of the code.*
+
+---
+
+Read out loud and the text keeps up. Stop, talk about something else, or go back three paragraphs and start again: it finds you.
+
+- **Fast and light.** A 37 MB speech model runs on your processor, so the graphics card stays free for OBS.
+- **Private.** It works offline. It saves the words it heard on your PC, never the sound.
+- **No Elgato needed.** Any second screen works, or a window.
+
+> [!NOTE]
+> This is a work in progress that gets little maintenance. It has been tested on one PC, in English.
+
+## Set it up
+
+Paste this into your coding agent (Claude Code, Codex, Cursor or another):
+
+```text
+Set up CueFollow from https://github.com/Today20092/cuefollow on this PC and read its skill.
+```
+
+Or do it yourself, with [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed:
+
+```powershell
+uv tool install git+https://github.com/Today20092/cuefollow
+cuefollow doctor     # checks the speech model, microphone and screen
+cuefollow shortcut   # puts an icon on your desktop
+cuefollow            # opens the control page
+```
+
+For the Elgato Prompter, open Camera Hub once and set **Prompter > Content > Type** to **Display**.
+
+## Use it
+
+Press **Turn on** and read. A short welcome script is there to try.
+
+<img src="docs/images/page.png" alt="The control page: turn it on, move between parts, edit scripts and change the look" width="720" height="433">
+
+| You want to | Do this |
+|---|---|
+| Go back | Start reading from there, or press **Ctrl+Alt+←** |
+| Pause | **Ctrl+Alt+Space**, also while OBS is in front |
+| Restart the part | **Ctrl+Alt+↑** |
+| Give yourself a note | Write it in `[square brackets]`. It shows in orange and is not read. |
+| Know what to record again | Turn it off. The page lists the lines you skipped or changed. |
+| Use your phone as a remote | Press **Use your phone**. Both devices need [Tailscale](https://tailscale.com). |
+
+Your scripts are plain text files in `CueFollow\scripts` in your user folder.
+
+## For agents
+
+Every action on the page is also a command that prints JSON. Errors say what to do next.
+
+```sh
+cuefollow save "My talk" talk.md     # "## Title" starts a part, [notes] are not read
+cuefollow on "My talk"
+cuefollow set size=64 font=Georgia
+cuefollow go "my favorite part"
+cuefollow report                     # what to record again
+```
+
+- [The skill](skills/cuefollow/SKILL.md) covers setup and daily use. Install it with `npx skills add Today20092/cuefollow`.
+- [AGENTS.md](AGENTS.md) is for changing the code.
+
+## Update or remove
+
+`cuefollow quit`, then `uv tool upgrade cuefollow` or `uv tool uninstall cuefollow`. Your scripts stay.
+
+## License
+
+[MIT](LICENSE). The speech model is [TinyASR](https://github.com/dkaraush/tinyasr), under Apache 2.0. See [third-party parts](THIRD_PARTY.md). This project is not connected to Elgato or Corsair.

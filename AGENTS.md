@@ -1,0 +1,21 @@
+# CueFollow, for agents that change the code
+
+To install or use it, read [the skill](skills/cuefollow/SKILL.md) instead.
+
+One background program (`cuefollow run`, in `src/cuefollow/prompter.py`) owns the window, the microphone, the scripts and the settings. The control page and the `cuefollow` command both send it JSON at `POST http://127.0.0.1:47800/api`. Add an action once, in `Prompter.do`.
+
+| File in `src/cuefollow` | Owns |
+|---|---|
+| `prompter.py` | Window, tracking (`Tracker`), speech model, settings (`SETTINGS`), commands |
+| `takes.py`, `report.py`, `replay.py` | The record of each reading, what to record again, bad takes as tests |
+| `notes.py`, `pace.py`, `shortcuts.py` | Stage notes, time left, keys that work in any program |
+| `remote.py` | The phone server: Tailscale address, port + 100, a secret key and a short list of commands |
+| `page.html` | Built from `page/` (React, shadcn on UI SDK). Never edit it by hand |
+
+- **Set `CUEFOLLOW_TEST=1` for every test run of the program.** It uses its own port, files in the temp folder and an off-screen window. Without it you act on the user's real prompter, maybe in a recording. Several copies at once: use port numbers above 47801 instead of 1.
+- Run from source: `uv run cuefollow status`. After a code change, `uv run cuefollow quit` first.
+- Checks: `uv run ruff check .`, `uv run ruff format --check .`, and each `uv run tests/test_*.py`. After a change in `page/`: `pnpm install`, `pnpm check` and `pnpm build` there, and commit the new `page.html`.
+- After a change to `Tracker`: `uv run tests/bench_tracker.py SCRIPT.md`, before and after.
+- Test shortcuts by posting `WM_HOTKEY` to the thread (see `tests/test_shortcuts.py`), never with real key presses.
+- The Elgato Prompter is found by panel code `IDI3311` (screen) and USB `17E9:FF1A` (cable). Both were seen on one device; if yours differs, please open an issue with `cuefollow doctor`.
+- User files live in `~/CueFollow` (or `CUEFOLLOW_HOME`). Never commit scripts, takes or `phone.json`.
