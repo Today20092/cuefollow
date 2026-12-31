@@ -4,6 +4,7 @@ import tkinter as tk
 
 from cuefollow.notes import COLOUR, DONE, Notes, find
 from cuefollow.prompter import read_script
+from cuefollow.style import Ink
 
 
 def places(text: str) -> dict:
@@ -36,7 +37,7 @@ root = tk.Tk()
 root.withdraw()
 canvas = tk.Canvas(root)
 word = canvas.create_text(0, 100, text="word")
-drawn = Notes(canvas, {}, 40)
+drawn = Notes(canvas, {}, 40, Ink(canvas))
 drawn.put("[note]", 0, 0, 1)
 [(_, note)] = drawn.drawn
 assert drawn.closest(0, 0) == word and canvas.itemcget(note, "state") == "normal"

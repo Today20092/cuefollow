@@ -8,6 +8,7 @@ One background program (`cuefollow run`, in `src/cuefollow/prompter.py`) owns th
 |---|---|
 | `prompter.py` | Window, tracking (`Tracker`), speech model, settings (`SETTINGS`), commands |
 | `takes.py`, `report.py`, `replay.py` | The record of each reading, what to record again, bad takes as tests |
+| `style.py` | Markdown, emoji, and all drawing of script text |
 | `notes.py`, `pace.py`, `shortcuts.py` | Stage notes, time left, keys that work in any program |
 | `remote.py` | The phone server: Tailscale address, port + 100, a secret key and a short list of commands |
 | `page.html` | Built from `page/` (React, shadcn on UI SDK). Never edit it by hand |

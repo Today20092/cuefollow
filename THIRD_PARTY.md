@@ -3,9 +3,11 @@
 | Part | License | Where |
 |---|---|---|
 | [TinyASR](https://github.com/dkaraush/tinyasr) library and [English, Spanish, Italian and Portuguese model](https://huggingface.co/TelegramMessenger/TinyASR) | [Apache 2.0](src/cuefollow/engine/LICENSE) | `src/cuefollow/engine/tinyasr.dll`, `en-es-it-pt.tzf` |
-| [Silero VAD](https://github.com/snakers4/silero-vad) | MIT, below | `src/cuefollow/engine/silero_vad.onnx` |
+| [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 | MIT, below | `src/cuefollow/engine/silero_vad.onnx` |
+| [Pillow](https://github.com/python-pillow/Pillow) | MIT-CMU | installed with the program |
+| [sounddevice](https://github.com/spatialaudio/python-sounddevice) | MIT | installed with the program |
 | [Geist](https://github.com/vercel/geist-font) font | SIL Open Font License 1.1 | inside `page.html` |
-| [React](https://react.dev), [shadcn/ui](https://ui.shadcn.com), [Lucide](https://lucide.dev) and the packages in `page/package.json` | their own licenses | inside `page.html` |
+| [React](https://react.dev), [shadcn/ui](https://ui.shadcn.com), [UI SDK](https://ui-sdk.dev), [Lucide](https://lucide.dev) and the packages in `page/package.json` | their own licenses | inside `page.html` |
 
 `tinyasr.dll` is unchanged TinyASR code, built from commit `c2e03f26` with `cargo rustc --release --features c-api --lib --crate-type cdylib`. The model files are revision `0b8ad96c`.
 

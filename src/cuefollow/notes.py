@@ -9,9 +9,10 @@ import tkinter as tk
 import tkinter.font as tkfont
 from collections.abc import Callable
 
+from cuefollow.style import MARK, Ink, unlink
+
 COLOUR, DONE = "#ffa94d", "#7a5530"  # 11:1 on black; dim once passed.
 NOTE = re.compile(r"\[[^\]]*\]")
-MARK = "\ua717"  # A letter no script uses. It stands for a note, so read_script keeps its place.
 
 Places = dict[tuple[int, int], list[str]]
 
@@ -21,6 +22,7 @@ def find(text: str, read: Callable[[str], list[tuple[str, str]]]) -> Places:
 
     `read` is read_script. Paragraph number len(read(text)) is the end of the script.
     """
+    text = unlink(text)
     found = iter(" ".join(re.sub(r"[*_`]", "", note).split()) for note in NOTE.findall(text))
     marked = NOTE.sub(MARK, text)
     marked = re.sub(rf"(?m)^([ \t]*{MARK}[ \t{MARK}]*)(?=#)", "\\1\n", marked)  # "[note] ## Title"
@@ -46,8 +48,8 @@ def find(text: str, read: Callable[[str], list[tuple[str, str]]]) -> Places:
 class Notes:
     """The notes of one drawing of the canvas."""
 
-    def __init__(self, canvas: tk.Canvas, places: Places, size: int) -> None:
-        self.canvas, self.places = canvas, places
+    def __init__(self, canvas: tk.Canvas, places: Places, size: int, ink: Ink) -> None:
+        self.canvas, self.places, self.ink = canvas, places, ink
         self.font = tkfont.Font(family="Segoe UI", size=-max(20, size // 2), slant="italic")
         self.space = self.font.measure(" ")
         self.drawn: list[tuple[int, int]] = []  # (script word it comes before, canvas item)
@@ -61,16 +63,14 @@ class Notes:
         for i in range(len(words) + 1):
             for note in self.places.get((number, i), []):
                 parts = note.split()
-                tokens += [(w, self.font.measure(w), self.space, True) for w in parts[:-1]]
-                tokens.append((parts[-1], self.font.measure(parts[-1]), space, True))
+                tokens += [(w, self.ink.measure(w, self.font), self.space, True) for w in parts[:-1]]
+                tokens.append((parts[-1], self.ink.measure(parts[-1], self.font), space, True))
             if i < len(words):
                 tokens.append((*words[i], space, False))
         return tokens
 
-    def put(self, text: str, x: int, y: int, word: int, anchor: str = "nw") -> None:
-        item = self.canvas.create_text(
-            x, y, text=text, font=self.font, fill=COLOUR, anchor=anchor, tags="note"
-        )
+    def put(self, text: str, x: int, y: int, word: int, center: bool = False) -> None:
+        item = self.ink.draw(x, y, text, self.font, COLOUR, "note", center)
         self.drawn.append((word, item))
 
     def lines(self, number: int, word: int, y: int, left: int, room: int, center: bool) -> int:
@@ -79,12 +79,12 @@ class Notes:
             rows = [""]
             for part in note.split():
                 longer = f"{rows[-1]} {part}".lstrip()
-                if rows[-1] and self.font.measure(longer) > room:
+                if rows[-1] and self.ink.measure(longer, self.font) > room:
                     rows.append(part)
                 else:
                     rows[-1] = longer
             for row in rows:
-                self.put(row, left + room // 2 if center else left, y, word, "n" if center else "nw")
+                self.put(row, left + room // 2 if center else left, y, word, center)
                 y += self.font.metrics("linespace")
             y += self.space
         return y
@@ -93,7 +93,7 @@ class Notes:
         """A note turns dim once the word after it is said."""
         if at != self.shown:
             for word, item in self.drawn:
-                self.canvas.itemconfigure(item, fill=DONE if word < at else COLOUR)
+                self.ink.paint(item, DONE if word < at else COLOUR, word < at)
             self.shown = at
 
     def closest(self, x: float, y: float) -> int:

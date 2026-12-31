@@ -14,7 +14,7 @@
 
 ---
 
-<img src="docs/images/prompter.png" alt="The prompter screen: a stage note in orange, the words to say in white, and the time left" width="720" height="422">
+<img src="docs/images/prompter.png" alt="The prompter screen: a numbered list with bold words and emoji, a stage note in orange, and the time left" width="720" height="422">
 
 Read out loud and the text keeps up. Stop, talk about something else, or go back three paragraphs and start again: it finds you.
 
@@ -56,6 +56,7 @@ Press **Turn on** and read. A short welcome script is there to try.
 | Pause | **Ctrl+Alt+Space**, also while OBS is in front |
 | Restart the part | **Ctrl+Alt+↑** |
 | Give yourself a note | Write it in `[square brackets]`. It shows in orange and is not read. |
+| Format the text | Use `1.` or `-` for lists, `**bold**`, `*italic*` and emoji 🎉. Numbers and emoji are not read. |
 | Know what to record again | Turn it off. The page lists the lines you skipped or changed. |
 | Use your phone as a remote | Press **Use your phone**. Both devices need [Tailscale](https://tailscale.com). |
 
@@ -76,10 +77,24 @@ cuefollow report                     # what to record again
 - [The skill](skills/cuefollow/SKILL.md) covers setup and daily use. Install it with `npx skills add Today20092/cuefollow`.
 - [AGENTS.md](AGENTS.md) is for changing the code.
 
+## Built with
+
+| Job | Made by others |
+|---|---|
+| Turns speech into words | [TinyASR](https://github.com/dkaraush/tinyasr) |
+| Hears when someone speaks | [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 |
+| Microphone and color emoji | [sounddevice](https://github.com/spatialaudio/python-sounddevice), [Pillow](https://github.com/python-pillow/Pillow) |
+| Control page | [shadcn/ui](https://ui.shadcn.com) on [UI SDK](https://ui-sdk.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) |
+| Icons and font | [Lucide](https://lucide.dev), [Geist](https://github.com/vercel/geist-font) |
+| QR code for the phone | [uqr](https://github.com/unjs/uqr) |
+| Install and build | [uv](https://docs.astral.sh/uv/), [Vite](https://vite.dev) |
+
+Thank you to the people who make them.
+
 ## Update or remove
 
 `cuefollow quit`, then `uv tool upgrade cuefollow` or `uv tool uninstall cuefollow`. Your scripts stay.
 
 ## License
 
-[MIT](LICENSE). The speech model is [TinyASR](https://github.com/dkaraush/tinyasr), under Apache 2.0. See [third-party parts](THIRD_PARTY.md). This project is not connected to Elgato or Corsair.
+[MIT](LICENSE). The parts above keep [their own licenses](THIRD_PARTY.md). This project is not connected to Elgato or Corsair.

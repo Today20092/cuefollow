@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import NoReturn
 
-from cuefollow import notes
+from cuefollow import notes, style
 from cuefollow.pace import Corner, Pace
 from cuefollow.remote import Phone
 from cuefollow.shortcuts import Shortcuts
@@ -42,17 +42,7 @@ RATE = 16000
 
 def read_script(text: str) -> list[tuple[str, str]]:
     """Return ("heading" | "say", text) paragraphs. [Stage notes] are left out; notes.py shows them."""
-    text = re.sub(r"\[[^\]]*\]", "", text)
-    if re.search(r"^## ", text, re.MULTILINE):  # Then "# Title" names the script, not a part.
-        text = re.sub(r"^# .*$", "", text, flags=re.MULTILINE)
-    parts: list[tuple[str, str]] = []
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("#"):
-            parts.append(("heading", line.lstrip("# ")))
-        elif re.search(r"\w", line):
-            parts.append(("say", re.sub(r"[*_`]", "", line)))
-    return parts
+    return [(p.kind, p.text) for p in style.paragraphs(text)]
 
 
 def plain(word: str) -> str:
@@ -224,7 +214,10 @@ class Tracker:
                 score, telling = above[j]
                 match = (score + like, telling + (like > 0 and word not in COMMON))
                 cell = max(
-                    (0.0, 0), match, (above[j + 1][0] - 1, above[j + 1][1]), (row[j][0] - 1, row[j][1])
+                    (0.0, 0),
+                    match,
+                    (above[j + 1][0] - 1, above[j + 1][1]),
+                    (row[j][0] - bool(word), row[j][1]),
                 )
                 row.append(cell if cell[0] > 0 else (0.0, 0))
                 if like > 0 and left_out <= 1:
@@ -235,6 +228,8 @@ class Tracker:
             above = row
         if not -3 <= best_at - self.at < 0:  # A step back this small is the model changing its mind.
             self.at = best_at
+            while self.at < len(self.words) and not self.words[self.at]:  # An emoji or a dash is not said.
+                self.at += 1
         return self.at
 
     @staticmethod
@@ -627,6 +622,7 @@ class Prompter:
         self.tracker = Tracker([])
         self.pace = Pace()
         self.stage: notes.Places = {}
+        self.styles: list[style.Paragraph] = []  # One for each of `parts`.
         self.heard: list[str] = []  # Every word of this session so far.
         self.take: Recorder | None = None  # While the prompter is on.
         self.inbox: queue.Queue = queue.Queue()
@@ -697,6 +693,7 @@ class Prompter:
         """Show a script. An edited one keeps the place, by the words around it."""
         self.version, text = version(file), read_file(file)
         parts, self.stage = read_script(text), notes.find(text, read_script)
+        self.styles = style.paragraphs(text)
         tracker = Tracker([w for kind, text in parts if kind == "say" for w in text.split()])
         at = 0
         if self.look["script"] == file.stem and self.tracker.at:
@@ -738,18 +735,29 @@ class Prompter:
         c, look = self.canvas, self.look
         c.delete("all")
         size = look["size"]
-        font = tkfont.Font(family=look["font"], size=-size)
+        fonts = [
+            tkfont.Font(
+                family=look["font"],
+                size=-size,
+                weight="bold" if n & style.BOLD else "normal",
+                slant="italic" if n & style.ITALIC else "roman",
+            )
+            for n in range(4)
+        ]
+        font = fonts[0]
+        self.ink = ink = style.Ink(c)
         small = tkfont.Font(family="Segoe UI", size=-max(20, size // 2))
         note = tkfont.Font(family="Segoe UI", size=-26)
         space, step = font.measure(" "), round(size * look["spacing"] / 100)
         room = self.w * look["width"] // 100
         left, center = (self.w - room) // 2, look["align"] == "center"
         self.step = step
-        self.items: list[int] = []
+        self.items: list[int] = []  # One for each word; `ink` knows what else belongs to it.
+        self.fills: list[str] = []  # Colour of each word before it is said.
         self.lines: list[tuple[int, int]] = []  # (first word, y)
         self.starts: list[tuple[int, str]] = []  # (first word, title) of each part
         self.paragraphs: list[int] = []  # First word of each paragraph
-        self.notes = stage = notes.Notes(c, self.stage if look["notes"] == "show" else {}, size)
+        self.notes = stage = notes.Notes(c, self.stage if look["notes"] == "show" else {}, size, ink)
         lift = font.metrics("ascent") - stage.font.metrics("ascent")  # Same baseline as the words.
         y = 0
         for number, (kind, text) in enumerate(self.parts):
@@ -757,17 +765,21 @@ class Prompter:
             if kind == "heading":
                 y += step // 2
                 self.starts.append((len(self.items), text))
-                x, anchor = (self.w // 2, "n") if center else (left, "nw")
-                c.create_text(x, y, text=text, font=small, fill="#5fa8ff", anchor=anchor)
+                ink.draw(self.w // 2 if center else left, y, text, small, "#5fa8ff", center=center)
                 y += round(size * 0.9)
                 continue
+            looks, marker = self.styles[number].looks, self.styles[number].marker
+            begin = left + self.styles[number].depth * size
+            hang = (
+                font.measure(marker) + space if marker else 0
+            )  # A list item's later rows line up with its words.
             self.paragraphs.append(len(self.items))
             rows: list[list[tuple[str, int, int, bool]]] = [[]]
             used = 0
-            words = [(word, font.measure(word)) for word in text.split()]
+            words = [(word, ink.measure(word, fonts[n])) for word, n in zip(text.split(), looks, strict=True)]
             for token in stage.tokens(number, words, space):
                 _, width, gap, _ = token
-                if rows[-1] and used + width > room:
+                if rows[-1] and used + width > left + room - begin - hang:
                     rows.append([])
                     used = 0
                 rows[-1].append(token)
@@ -776,17 +788,22 @@ class Prompter:
                 if any(not note for *_, note in row):
                     self.lines.append((len(self.items), y))
                 wide = sum(width + gap for _, width, gap, _ in row) - (row[-1][2] if row else 0)
-                x = (self.w - wide) // 2 if center else left
+                x = (self.w - wide + hang) // 2 if center else begin + hang
+                if marker and row is rows[0]:
+                    sign = ink.draw(x - hang, y, marker, font, style.WHITE)
                 for word, width, gap, note in row:
                     if note:
                         stage.put(word, x, y + lift, len(self.items))
                     else:
-                        self.items.append(
-                            c.create_text(x, y, text=word, font=font, fill="white", anchor="nw")
-                        )
+                        n = looks[len(self.items) - self.paragraphs[-1]]
+                        self.fills.append(style.STRONG if n & style.BOLD else style.WHITE)
+                        self.items.append(ink.draw(x, y, word, fonts[n], self.fills[-1]))
+                        if marker and len(self.items) - 1 == self.paragraphs[-1]:
+                            ink.join(self.items[-1], sign)
                     x += width + gap
                 y += step
-            y += step // 3
+            listed = marker and number + 1 < len(self.styles) and self.styles[number + 1].marker
+            y += step // 10 if listed else step // 3
         y = stage.lines(len(self.parts), len(self.items), y, left, room, center)
         self.bar = c.create_rectangle(0, 0, 0, 0, fill="#35c46a", width=0)
         self.plate = c.create_rectangle(0, 0, 0, 0, fill="#a01919", width=0, state="hidden")
@@ -816,7 +833,7 @@ class Prompter:
         at = self.tracker.at
         self.notes.dim(at)
         for i in range(min(at, self.shown), max(at, self.shown)):
-            self.canvas.itemconfigure(self.items[i], fill="#6b6b6b" if i < at else "white")
+            self.ink.paint(self.items[i], style.SAID if i < at else self.fills[i], i < at)
         self.shown = at
 
     def tick(self) -> None:
@@ -903,7 +920,7 @@ class Prompter:
     def click(self, event: tk.Event) -> None:
         self.root.focus_force()
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
-        item = self.notes.closest(x, y)
+        item = self.ink.owner.get(self.notes.closest(x, y))
         if item in self.items:
             self.go(self.items.index(item))
 
@@ -1057,7 +1074,7 @@ class Prompter:
                 file.unlink()
                 if self.look["script"] == file.stem:
                     self.turn_off()
-                    self.parts, self.tracker, self.stale = [], Tracker([]), True
+                    self.parts, self.styles, self.tracker, self.stale = [], [], Tracker([]), True
                     self.stage = {}
                     self.remember(script="")
                 return {"deleted": file.stem, "previous": copy}

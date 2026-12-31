@@ -240,8 +240,9 @@ function Editor({
           }}
         />
         <FieldDescription id="text-help">
-          Start a line with ## to begin a new part. [Words in brackets] stay off
-          the prompter.
+          Start a line with ## for a new part, or with 1. or - for a list.
+          **Bold** and *italic* work, and so do emoji 🙂. [Words in brackets]
+          are notes to you, not words to say.
         </FieldDescription>
       </Field>
     </FieldGroup>

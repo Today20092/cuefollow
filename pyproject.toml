@@ -5,7 +5,10 @@ readme = "README.md"
 license = "MIT AND Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY.md", "src/cuefollow/engine/LICENSE"]
 requires-python = ">=3.14"
-dependencies = ["sounddevice==0.5.*"]
+dependencies = [
+    "pillow==12.*",
+    "sounddevice==0.5.*",
+]
 dynamic = ["version"]
 classifiers = ["Operating System :: Microsoft :: Windows"]
 

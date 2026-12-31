@@ -28,7 +28,7 @@ Commands that would disturb a reading fail with `reading_now`. Ask the user, or 
 
 ## Put a script on the screen
 
-1. Write a text file with only the words to say. `## Title` starts a part, a blank line ends a paragraph, and `[a note]` shows in orange and is never counted as words.
+1. Write a text file with only the words to say. `## Title` starts a part, a blank line ends a paragraph, and `[a note]` shows in orange and is never counted as words. Lists (`1.` or `-`), `**bold**`, `*italic*`, links and emoji show as such; list numbers and emoji are never words to say.
 2. `cuefollow save "My talk" talk.md`. When the name exists, read it first (`cuefollow read "My talk"`), because users edit scripts by hand, then add `--replace`. The reply's `previous` is a copy of the old text.
 3. `cuefollow on "My talk"` when they want to read. Done when the reply has `on: true` and `problem: null`.
 
