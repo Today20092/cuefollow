@@ -1,10 +1,12 @@
 """Run: uv run tests/test_prompter.py"""
 
 import tempfile
+import tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
 
-from cuefollow.prompter import Prompter
+from cuefollow import style
+from cuefollow.prompter import SETTINGS, Prompter
 from cuefollow.takes import Recorder, read_take, take_files
 from cuefollow.tracker import Tracker, read_script
 
@@ -111,6 +113,24 @@ place = SimpleNamespace(
 )
 assert Prompter.find(place, "habit") == 4  # ty: ignore[invalid-argument-type]  # stands in for the window
 assert Prompter.find(place, "good now") == 3  # ty: ignore[invalid-argument-type]
+
+# The warning at the bottom keeps its own large font after the words are drawn.
+root = tk.Tk()
+root.withdraw()
+window = SimpleNamespace(
+    canvas=tk.Canvas(root),
+    look={name: rule["default"] for name, rule in SETTINGS.items()},
+    w=1024,
+    h=600,
+    parts=read_script("Hello there."),
+    styles=style.paragraphs("Hello there."),
+    stage={},
+    dim=lambda: None,
+    target=lambda: 0,
+)
+Prompter.lay_out(window)  # ty: ignore[invalid-argument-type]  # stands in for the window
+assert window.canvas.itemcget(window.note, "font").startswith("font")  # a named font, not "0"
+root.destroy()
 
 # A take keeps only what changed, and nothing before the first word.
 with tempfile.TemporaryDirectory() as folder:

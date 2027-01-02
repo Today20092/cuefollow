@@ -79,7 +79,7 @@ class Gguf:
 
     def __init__(self, file: Path) -> None:
         try:
-            import transcribe_cpp  # ty: ignore[unresolved-import]  # the optional extra `gguf`
+            import transcribe_cpp  # ty: ignore[import-not-found]  # the optional extra `gguf`
         except ImportError as e:
             raise RuntimeError(f"{file.name} needs the package transcribe-cpp. See docs/models.md.") from e
         transcribe_cpp.set_log_callback(lambda *_: None)  # It logs several lines for each push.

@@ -21,7 +21,9 @@ class Recorder:
         self.start = time.time()
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.start))
         self.file = folder / f"{script} {stamp}.jsonl"
-        self.waiting = [{"script": script, "text": text, "started": round(self.start, 3), "at": at}]
+        self.waiting: list[dict] = [
+            {"script": script, "text": text, "started": round(self.start, 3), "at": at}
+        ]
         self.heard, self.begun = list(heard), False
         if heard:
             self.waiting[0] |= {"heard": self.heard, "ignore": len(heard)}
