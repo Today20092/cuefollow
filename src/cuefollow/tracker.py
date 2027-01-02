@@ -157,6 +157,7 @@ class Tracker:
 
     TAIL = 12  # Heard words that count.
     STEP = 6  # Words ahead that are still reading on, after a few that were missed.
+    NEAR = 80  # Words back that are the last lines.
     BACK = 3  # A step back this small is the model changing its mind.
 
     def __init__(self, words: list[str]) -> None:
@@ -181,25 +182,34 @@ class Tracker:
         first = max(self.ignore, self.heard - self.TAIL)
         tail = [p for w in heard[first:] if (p := plain(w))]
         new = [p for w in heard[max(first, self.read) :] if (p := plain(w))]
-        here = (max(0, self.at - self.BACK - self.TAIL), self.at + self.STEP)
+        back, ahead = self.at - self.BACK, self.at + self.STEP
         # The place with the most score to spare wins.
         best, best_at = -1.0, None
-        for end, score, _ in self._matches(tail, *here):
+        for end, score, _ in self._matches(tail, max(0, back - self.TAIL), ahead):
             spare = score - min(4.0, 2.0 * len(tail))
-            if end >= self.at - self.BACK and spare >= 0 and spare > best:
+            if end >= back and spare >= 0 and spare > best:
                 best, best_at = spare, end
-        jumps = self._matches(new, 0, len(self.words)) if len(new) >= 3 else ()  # Fewer are never enough.
+        # Fewer than three words are never enough for a jump.
+        jumps = list(self._matches(new, 0, len(self.words))) if len(new) >= 3 else []
         for end, score, telling in jumps:
             step = end - self.at
-            if not -self.BACK <= step <= self.STEP:
-                need = self._need(step)
-                if score - need >= 0 and score - need > best and telling >= need / 6:
-                    best, best_at = score - need, end
+            if -self.BACK <= step <= self.STEP:
+                continue
+            need = self._need(step)
+            spare = score - need
+            if spare < 0 or spare <= best or telling < need / 6:
+                continue
+            # Saying the last lines again means the nearest place. Further away, when the words fit another
+            # place as well, wait: the next words will tell.
+            again = -self.NEAR <= step < 0
+            if again or all(s <= score - 2 or abs(e - end) <= self.TAIL for e, s, _ in jumps):
+                best, best_at = spare, end
         if best_at is None:
             return self.at
         leap = not -self.BACK <= best_at - self.at <= self.STEP
         # One word that is also here does not use up the proof for a jump: most of the new ones must fit.
-        if leap or max((score for _, score, _ in self._matches(new, *here)), default=0) >= len(new):
+        fits = max((score for _, score, _ in self._matches(new, max(0, back), ahead)), default=0)
+        if leap or fits >= len(new):
             self.read = self.heard
         if leap or best_at >= self.at:
             self.at = best_at

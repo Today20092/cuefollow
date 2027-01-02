@@ -93,6 +93,16 @@ follows(END, after("Trim the wick") - 3, 9, ASIDE)  # Far back, after other talk
 follows(20, after("Plant garlic along") - 3, 6)  # Far ahead.
 follows(line, line, 3, f"{ASIDE} and call my sister")  # On from the same place, after other talk.
 
+# The same line in two far places does not tell which one is meant. The words after it do.
+twice = "Measure the plank twice before you saw it, then sand the"
+t, heard = (
+    Tracker(f"{twice} rough edges. {' '.join(SCRIPT)} {twice} curved handle. {' '.join(SCRIPT)}".split()),
+    [],
+)
+t.jump(end := len(t.words))
+assert set(say(t, heard, twice)) == {end}
+assert say(t, heard, "rough edges.")[-1] == len(twice.split()) + 2
+
 # After a manual jump, what was heard before does not count.
 t, heard = reading(END)
 say(t, heard, "Trim the wick with scissors,")
