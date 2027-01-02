@@ -25,6 +25,7 @@ from ctypes import wintypes
 from difflib import SequenceMatcher, get_close_matches
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 from cuefollow import notes, report, speech, style
@@ -45,26 +46,44 @@ def loudness(pcm: bytes) -> float:
     return max(0.0, min(1.0, 1 + math.log10(max(rms, 1e-6)) / 3))
 
 
-def microphones() -> dict[str, int]:
-    """Input name to device number. MME only: it resamples, and other apps can use the mic too."""
-    import sounddevice as sd
+def sound() -> ModuleType:
+    """sounddevice. Its import starts PortAudio, so it fails when the sound of Windows does not work."""
+    try:
+        import sounddevice
+    except Exception as e:  # Its own error class cannot be imported then either.
+        raise ValueError(f"The sound of this computer does not start. {e}") from e
+    return sounddevice
 
-    return {
-        d["name"]: d["index"]
-        for d in sd.query_devices()
-        if d["max_input_channels"] and "MME" in sd.query_hostapis(d["hostapi"])["name"]
-    }
+
+def microphones() -> dict[str, int]:
+    """Input name to device number. MME only: it resamples, and other apps can use the mic too.
+
+    None when the sound does not work: then `listen` and `doctor` say what is wrong.
+    """
+    with contextlib.suppress(ValueError):
+        sd = sound()
+        with contextlib.suppress(sd.PortAudioError):
+            return {
+                d["name"]: d["index"]
+                for d in sd.query_devices()
+                if d["max_input_channels"] and "MME" in sd.query_hostapis(d["hostapi"])["name"]
+            }
+    return {}
 
 
 def listen(app: Prompter) -> None:
     """Thread: while the prompter is on, microphone to ("words" | "level" | "state", value) messages."""
-    import sounddevice as sd
-
     out, engine, model = app.inbox, None, ""
     while True:
         app.on.wait()
         if app.look["scroll"] == "steady":  # Leave the microphone and the model alone.
             time.sleep(0.1)
+            continue
+        try:
+            sd = sound()
+        except ValueError as e:
+            out.put(("state", f"No microphone. {e}"))
+            time.sleep(1)
             continue
         audio: queue.Queue[bytes] = queue.Queue()
         try:
@@ -101,8 +120,9 @@ def listen(app: Prompter) -> None:
         out.put(("words", []))
         out.put(("level", 0.0))
         time.sleep(1)
-        sd._terminate()  # PortAudio only sees a replugged mic after a restart.
-        sd._initialize()
+        for restart in (sd._terminate, sd._initialize):  # PortAudio only sees a replugged mic after it.
+            with contextlib.suppress(sd.PortAudioError):
+                restart()
 
 
 # --- Settings: one catalogue for the page, the commands and the file ---
@@ -1097,8 +1117,6 @@ def doctor() -> dict:
 
     Steady scrolling needs no speech model and no microphone, so they are not tried then.
     """
-    import sounddevice as sd
-
     from cuefollow import __version__
 
     # As in the background program. Without it, a scaled screen gets another size, so a name `set` refuses.
@@ -1117,15 +1135,21 @@ def doctor() -> dict:
     level = None
     try:
         if not steady:
-            with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
-                level = round(loudness(bytes(stream.read(RATE)[0])), 2)
-        if not steady and not level:
-            todo.append(
-                "The microphone gives no sound at all. Check its mute button, and Windows Settings > Privacy & "
-                "security > Microphone > Let desktop apps access your microphone."
-            )
-    except sd.PortAudioError as e:
-        todo.append(f"No microphone. Connect one, or allow it in Windows Settings > Privacy & security. {e}")
+            sd = sound()
+            try:
+                with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
+                    level = round(loudness(bytes(stream.read(RATE)[0])), 2)
+            except sd.PortAudioError as e:
+                raise ValueError(
+                    f"Connect one, or allow it in Windows Settings > Privacy & security. {e}"
+                ) from e
+            if not level:
+                todo.append(
+                    "The microphone gives no sound at all. Check its mute button, and Windows Settings > Privacy & "
+                    "security > Microphone > Let desktop apps access your microphone."
+                )
+    except ValueError as e:
+        todo.append(f"No microphone. {e}")
     plugged = elgato_plugged_in()
     if ELGATO not in there and look["screen"] in (AUTO, ELGATO):
         todo.append(

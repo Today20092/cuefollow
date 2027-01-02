@@ -20,6 +20,8 @@ from cuefollow import prompter
 from cuefollow.pace import Pace, clock
 from cuefollow.prompter import Prompter
 from cuefollow.remote import ALLOWED, SHOWN
+from cuefollow.replay import simulate
+from cuefollow.takes import read_take, take_files
 
 shutil.rmtree(prompter.HOME, ignore_errors=True)
 prompter.SCRIPTS.mkdir(parents=True)
@@ -33,7 +35,7 @@ COUNT = len([w for line in SAY.splitlines() if not line.startswith("#") for w in
 
 clock_now = 1000.0
 mic_opened: list[str] = []
-real_listen = prompter.listen
+real_listen, real_microphones = prompter.listen, prompter.microphones
 
 
 class Mic:
@@ -286,6 +288,64 @@ run(0.1)
 assert corner() == "about 1 min left"
 do("off")
 
+# The jump rules of the tracker, with the countdown, steady scrolling and the Last take switch.
+LINES = (
+    "Spread the legs wide, lock every clamp, and hang a sandbag from the middle hook.",
+    "Trim the wick with scissors, pour paraffin slowly, and wipe away each spill.",
+    "Write one honest sentence each morning, then draw a small square beside it.",
+    "Oil the chain after rain, pump both tyres, and tighten the loose saddle bolt.",
+    "Rub old newspaper over the glass until the last streak has disappeared.",
+    "Plant garlic along the fence because the rabbits cannot stand its smell.",
+)
+ends = list(itertools.accumulate(len(line.split()) for line in LINES))
+said: list[str] = []
+
+
+def say(words: str) -> None:
+    for word in words.split():
+        said.append(word)
+        app.inbox.put(("words", list(said)))
+        run(1 / 64)
+
+
+do("set", values={"scroll": "voice", "countdown": "3"})
+do("save", name="Lines", text="\n\n".join(LINES))
+do("on", script="Lines")
+app.inbox.put(("state", ""))
+run(1)
+say(LINES[5].rsplit(" ", 1)[0])
+run(3)
+say("smell.")
+assert at() == 0, "words of the countdown prove no jump"
+say(LINES[0])
+assert at() == ends[0]
+say(LINES[5])
+assert at() == ends[5]
+# Steady and back: the new words start from nothing, while the tracker has counted more.
+do("set", values={"scroll": "steady"})
+do("go", target="Spread the legs")
+run(1)
+do("set", values={"scroll": "voice"})
+app.inbox.put(("state", ""))
+said.clear()
+do("go", target="Trim the wick")
+say(LINES[1])
+assert at() == ends[1]
+say(LINES[4])
+assert at() == ends[4]
+# The switch changes what is saved, not where the text goes. A take from the middle replays the same.
+do("set", values={"last_take": "off"})
+say(LINES[0])
+assert at() == ends[0] and app.take is None
+time.sleep(1.1)  # A take is named after its second.
+do("set", values={"last_take": "on"})
+say(f"{LINES[1]} {LINES[5]}")
+assert at() == ends[5]
+header, events = read_take(take_files(prompter.TAKES, "Lines")[0])
+assert simulate(header, events)[1].at == at()
+do("off")
+do("set", values={"scroll": "steady", "countdown": "off"})
+
 # A script without words, and a deleted one.
 do("save", name="Empty", text="[only a note]")
 do("on", script="Empty")
@@ -311,6 +371,42 @@ with (
     assert json.loads(prompter.SAVED.read_text(encoding="utf-8"))["scroll"] == "steady"
     assert prompter.doctor()["ready"]
     assert mic_opened == [] and fake.inbox.empty()
+
+    # Sound that does not start: the import of sounddevice fails, with an error of its own.
+    broken = prompter.HOME / "broken"
+    broken.mkdir()
+    (broken / "sounddevice.py").write_text(
+        "class PortAudioError(Exception): ...\nraise PortAudioError('host error')", encoding="utf-8"
+    )
+    del sys.modules["sounddevice"]
+    sys.path.insert(0, str(broken))
+    mock.patch.object(prompter, "microphones", real_microphones).start()
+    assert app.answer({"command": "settings"})["settings"]["mic"]["choices"] == [prompter.DEFAULT_MIC]
+    assert prompter.doctor()["ready"], "steady scrolling needs no sound"
+    time.sleep(0.2)
+    assert fake.inbox.empty()
+    fake.look["scroll"] = "voice"
+    kind, problem = fake.inbox.get(timeout=2)
+    assert kind == "state" and problem.startswith("No microphone.") and "host error" in problem
+    prompter.SAVED.write_text('{"scroll": "voice"}', encoding="utf-8")
+    checked = prompter.doctor()
+    assert not checked["ready"] and any("host error" in todo for todo in checked["to_do"])
+
+    # It works again, and then breaks while the prompter listens: each time it tries once more.
+    class Flaky(Mic):
+        class PortAudioError(Exception): ...
+
+        def fail(self, *_, **__):
+            raise self.PortAudioError("gone")
+
+        query_devices = RawInputStream = _terminate = _initialize = fail
+
+    sys.path.remove(str(broken))
+    sys.modules["sounddevice"] = Flaky()
+    mock.patch.object(prompter.speech, "load", lambda *_: ("", mock.MagicMock())).start()
+    for _ in range(2):
+        while fake.inbox.get(timeout=4) != ("state", "No microphone. gone"):
+            pass
     fake.on.clear()
 
 p = Pace()
