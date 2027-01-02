@@ -3,8 +3,8 @@
 import tkinter as tk
 
 from cuefollow.notes import COLOUR, DONE, Notes, find
-from cuefollow.prompter import read_script
 from cuefollow.style import Ink
+from cuefollow.tracker import read_script
 
 
 def places(text: str) -> dict:

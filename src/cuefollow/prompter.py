@@ -22,288 +22,19 @@ import webbrowser
 from array import array
 from ctypes import wintypes
 from difflib import SequenceMatcher, get_close_matches
-from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import NoReturn
 
-from cuefollow import notes, style
+from cuefollow import notes, report, speech, style
 from cuefollow.pace import Corner, Pace
 from cuefollow.remote import Phone
 from cuefollow.shortcuts import Shortcuts
+from cuefollow.speech import RATE
 from cuefollow.takes import Recorder
+from cuefollow.tracker import Tracker, plain, read_script
 
-ENGINE = Path(__file__).parent / "engine"
-RATE = 16000
-
-
-# --- The script -------------------------------------------------------------
-
-
-def read_script(text: str) -> list[tuple[str, str]]:
-    """Return ("heading" | "say", text) paragraphs. [Stage notes] are left out; notes.py shows them."""
-    return [(p.kind, p.text) for p in style.paragraphs(text)]
-
-
-def plain(word: str) -> str:
-    return re.sub(r"[^\w]", "", word.lower())
-
-
-# --- Following the voice ----------------------------------------------------
-
-
-@lru_cache(maxsize=100_000)
-def likeness(a: str, b: str) -> float:
-    if a == b:
-        return 2.0
-    if min(len(a), len(b)) >= 4 and SequenceMatcher(None, a, b).ratio() >= 0.75:
-        return 1.5
-    return -1.0
-
-
-# Words that come up in any sentence, so they say little about the place in the script.
-COMMON = frozenset(
-    [
-        "a",
-        "about",
-        "all",
-        "also",
-        "am",
-        "an",
-        "and",
-        "any",
-        "are",
-        "as",
-        "at",
-        "be",
-        "because",
-        "been",
-        "but",
-        "by",
-        "can",
-        "come",
-        "could",
-        "did",
-        "do",
-        "does",
-        "dont",
-        "for",
-        "from",
-        "get",
-        "go",
-        "going",
-        "gonna",
-        "got",
-        "had",
-        "has",
-        "have",
-        "he",
-        "her",
-        "here",
-        "him",
-        "his",
-        "how",
-        "i",
-        "if",
-        "ill",
-        "im",
-        "in",
-        "is",
-        "it",
-        "its",
-        "just",
-        "know",
-        "like",
-        "lets",
-        "make",
-        "me",
-        "my",
-        "need",
-        "no",
-        "not",
-        "now",
-        "of",
-        "ok",
-        "on",
-        "one",
-        "or",
-        "our",
-        "out",
-        "really",
-        "right",
-        "say",
-        "see",
-        "she",
-        "should",
-        "so",
-        "some",
-        "something",
-        "that",
-        "thats",
-        "the",
-        "their",
-        "them",
-        "then",
-        "there",
-        "theres",
-        "these",
-        "they",
-        "thing",
-        "this",
-        "those",
-        "to",
-        "too",
-        "two",
-        "up",
-        "us",
-        "very",
-        "want",
-        "was",
-        "way",
-        "we",
-        "well",
-        "were",
-        "what",
-        "when",
-        "where",
-        "which",
-        "who",
-        "why",
-        "will",
-        "with",
-        "would",
-        "yeah",
-        "yes",
-        "you",
-        "your",
-        "youre",
-    ]
-)
-
-
-class Tracker:
-    """Where the speaker is in the script. `at` is the next word to say."""
-
-    TAIL = 8
-
-    def __init__(self, words: list[str]) -> None:
-        self.words = [plain(w) for w in words]
-        self.at = 0
-        self.ignore = 0  # Words heard before a manual jump say nothing about the new place.
-        self.heard = 0
-
-    def jump(self, at: int) -> None:
-        self.at = max(0, min(at, len(self.words)))
-        self.ignore = self.heard
-
-    def hear(self, heard: list[str]) -> int:
-        """Take every word heard so far (the last ones may still change) and return `at`."""
-        self.heard = len(heard)
-        self.ignore = min(self.ignore, self.heard)
-        tail = [p for w in heard[max(self.ignore, len(heard) - self.TAIL) :] if (p := plain(w))]
-        if not tail:
-            return self.at
-        best, best_at = 0.0, self.at
-        # For each script word: (score, telling words) of the best match that ends there.
-        above = [(0.0, 0)] * (len(self.words) + 1)
-        for i, said in enumerate(tail):  # Local alignment of the last words with the script.
-            row = [(0.0, 0)]
-            left_out = len(tail) - 1 - i
-            for j, word in enumerate(self.words):
-                like = likeness(said, word)
-                score, telling = above[j]
-                match = (score + like, telling + (like > 0 and word not in COMMON))
-                cell = max(
-                    (0.0, 0),
-                    match,
-                    (above[j + 1][0] - 1, above[j + 1][1]),
-                    (row[j][0] - bool(word), row[j][1]),
-                )
-                row.append(cell if cell[0] > 0 else (0.0, 0))
-                if like > 0 and left_out <= 1:
-                    score = match[0] - left_out
-                    cost, enough = self._price(j + 1 - self.at, score, match[1], len(tail))
-                    if enough and score - cost > best:
-                        best, best_at = score - cost, j + 1
-            above = row
-        if not -3 <= best_at - self.at < 0:  # A step back this small is the model changing its mind.
-            self.at = best_at
-            while self.at < len(self.words) and not self.words[self.at]:  # An emoji or a dash is not said.
-                self.at += 1
-        return self.at
-
-    @staticmethod
-    def _price(step: int, score: float, telling: int, heard: int) -> tuple[float, bool]:
-        """(cost, whether the match is enough) for moving `step` words. A matched word scores 2."""
-        if -3 <= step <= 6:
-            return 0.0, score >= min(4.0, 2.0 * heard)
-        if -NEAR <= step <= 30:  # Saying the last lines again, or skipping one.
-            return 1.0, score >= 6 and telling >= 1 or score >= 8
-        return 3.0, score >= 8 and telling >= 2 or score >= 10
-
-
-NEAR = 80
-
-
-# --- The speech model -------------------------------------------------------
-
-
-class TinyAsr:
-    """Live English recognition on the CPU."""
-
-    def __init__(self) -> None:
-        self.lib = lib = ctypes.CDLL(str(ENGINE / "tinyasr.dll"))
-        p, s, n = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
-        for name, result, takes in (
-            ("load_file", p, [s, s, s, n]),
-            ("set_threads", None, [p, ctypes.c_uint32]),
-            ("session_new", p, [p, s, p, ctypes.c_uint32, ctypes.c_int, s, n]),
-            ("session_push", s, [p, s, n]),
-            ("session_free", None, [p]),
-        ):
-            f = getattr(lib, f"tinyasr_{name}")
-            f.restype, f.argtypes = result, takes
-        err = ctypes.create_string_buffer(512)
-        model = lib.tinyasr_load_file(
-            str(ENGINE / "en-es-it-pt.tzf").encode(), str(ENGINE / "silero_vad.onnx").encode(), err, 512
-        )
-        if not model:
-            raise RuntimeError(f"Speech model: {err.value.decode()}")
-        lib.tinyasr_set_threads(model, 4)
-        self.model, self.session = model, None
-        self.restart()
-
-    def restart(self) -> None:
-        """Forget what was heard."""
-        err = ctypes.create_string_buffer(512)
-        self.lib.tinyasr_session_free(self.session)
-        self.session = self.lib.tinyasr_session_new(self.model, b"en", None, 1, 0, err, 512)
-        if not self.session:
-            raise RuntimeError(f"Speech model: {err.value.decode()}")
-        self.final: list[str] = []
-        self.open: list[str] = []
-
-    def push(self, pcm: bytes) -> list[str]:
-        """Take 32-bit float mono audio at 16 kHz and return every word heard so far."""
-        for event in json.loads(self.lib.tinyasr_session_push(self.session, pcm, len(pcm) // 4) or b"[]"):
-            if event["type"] == "commit":
-                self.final += [w["text"] for w in event["words"]]
-                self.open = []
-            elif event["type"] == "partial":
-                self.open = [w["text"] for w in event["open"] + event["tail"]]
-        return self.final + self.open
-
-
-def load_engine():
-    """TinyASR, or the user's own model: the class `Engine` in engine.py in the CueFollow folder. See docs/models.md."""
-    if not OWN_ENGINE.is_file():
-        return TinyAsr()
-    names: dict = {"__file__": str(OWN_ENGINE), "__name__": "engine"}
-    try:
-        exec(compile(OWN_ENGINE.read_text(encoding="utf-8-sig"), str(OWN_ENGINE), "exec"), names)  # noqa: S102
-        return names["Engine"]()
-    except Exception as e:  # Whatever is wrong in that file, say it instead of stopping.
-        raise RuntimeError(f"Your engine.py: {type(e).__name__}: {e}") from e
+# --- The microphone ---------------------------------------------------------
 
 
 def loudness(pcm: bytes) -> float:
@@ -328,15 +59,18 @@ def listen(app: Prompter) -> None:
     """Thread: while the prompter is on, microphone to ("words" | "level" | "state", value) messages."""
     import sounddevice as sd
 
-    out, engine = app.inbox, None
+    out, engine, model = app.inbox, None, ""
     while True:
         app.on.wait()
         audio: queue.Queue[bytes] = queue.Queue()
         try:
-            if engine:
+            if engine and model == app.look["speech_model"]:
                 engine.restart()
             else:
-                engine = load_engine()
+                if engine:  # Another model was chosen while the prompter was on.
+                    out.put(("state", "Loading…"))
+                engine, model = None, app.look["speech_model"]  # Let go of the old model first.
+                _, engine = speech.load(model, HOME)
             wanted, mics = app.look["mic"], microphones()
             if wanted != DEFAULT_MIC and wanted not in mics:
                 raise ValueError(f"{wanted} is not connected.")
@@ -344,7 +78,7 @@ def listen(app: Prompter) -> None:
                 RATE, 1600, mics.get(wanted), 1, "float32", callback=lambda d, *_, q=audio: q.put(bytes(d))
             ):
                 out.put(("state", ""))
-                while app.look["mic"] == wanted and app.on.is_set():
+                while (app.look["mic"], app.look["speech_model"]) == (wanted, model) and app.on.is_set():
                     pcm = audio.get(timeout=2)
                     while not audio.empty():
                         pcm += audio.get()
@@ -384,6 +118,7 @@ SETTINGS: dict[str, dict] = {
     "notes": {"label": "Stage notes", "default": "show", "choices": ["show", "hide"]},
     "screen": {"label": "Screen", "default": AUTO},
     "mic": {"label": "Microphone", "default": DEFAULT_MIC},
+    "speech_model": {"label": "Speech model", "default": speech.AUTO},
     "time_left": {"label": "Time left", "default": "show", "choices": ["show", "hide"]},
 }
 
@@ -397,7 +132,7 @@ class Refused(Exception):
 
 
 def check(name: str, value, choices: list[str] | None = None):
-    """The value in its proper type, or Refused. `choices` are the installed fonts, or the connected microphones or screens."""
+    """The value in its proper type, or Refused. `choices` are what is there now, such as the installed fonts."""
     if name not in SETTINGS:
         near = get_close_matches(name, SETTINGS, 1, 0.4)
         raise Refused("unknown_setting", f"No setting named {name}.", closest=near, valid=list(SETTINGS))
@@ -441,7 +176,6 @@ TAKES = HOME / "takes"
 SAVED = HOME / "settings.json"
 PHONE = HOME / "phone.json"
 LOG = HOME / "cuefollow.log"
-OWN_ENGINE = HOME / "engine.py"
 PAGE = Path(__file__).with_name("page.html")
 WELCOME = Path(__file__).with_name("welcome.md")
 URL = f"http://127.0.0.1:{PORT}"
@@ -723,6 +457,7 @@ class Prompter:
         """Check every value, then apply and save them together. Returns what changed."""
         mics = list(microphones()) if "mic" in wanted else []
         lists = {"font": self.fonts, "mic": mics, "screen": [*screens(), WINDOW]}
+        lists["speech_model"] = speech.choices(HOME)
         new = {name: check(name, value, lists.get(name)) for name, value in wanted.items()}
         changed = {n: {"from": self.look[n], "to": v} for n, v in new.items() if self.look[n] != v}
         if changed:
@@ -1014,6 +749,7 @@ class Prompter:
                 now["font"]["choices"] = self.fonts
                 now["mic"]["choices"] = [DEFAULT_MIC, *microphones()]
                 now["screen"]["choices"] = [AUTO, *screens(), WINDOW]
+                now["speech_model"]["choices"] = speech.choices(HOME)
                 return {"settings": now}
             case "scripts":
                 files = [SCRIPTS / f"{n}.md" for n in script_names()]
@@ -1031,8 +767,6 @@ class Prompter:
                     ],
                 }
             case "takes" | "report":  # Long work: Door runs these outside the window's thread.
-                from cuefollow import report  # Here, because report.py imports from this file.
-
                 if command == "takes":
                     return {"takes": report.take_list(TAKES)}
                 found = report.take_report(TAKES, given.get("take"))
@@ -1242,13 +976,14 @@ def doctor() -> dict:
     from cuefollow import __version__
 
     todo: list[str] = []
+    look = load_settings()
     try:
-        load_engine().push(bytes(4 * RATE))
-        model = "your engine.py" if OWN_ENGINE.is_file() else "TinyASR"
+        model, engine = speech.load(look["speech_model"], HOME)
+        engine.push(bytes(4 * RATE))
     except (OSError, RuntimeError) as e:
         model = None
         todo.append(f"The speech model does not load. {e}")
-    look, mics, there = load_settings(), microphones(), screens()
+    mics, there = microphones(), screens()
     level = None
     try:
         with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:

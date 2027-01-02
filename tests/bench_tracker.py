@@ -8,7 +8,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from cuefollow.prompter import Tracker, read_script
+from cuefollow.tracker import Tracker, read_script
 
 paras = [t.split() for k, t in read_script(Path(sys.argv[1]).read_text(encoding="utf-8")) if k == "say"]
 words = [w for p in paras for w in p]

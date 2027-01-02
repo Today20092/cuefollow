@@ -6,7 +6,9 @@ One background program (`cuefollow run`, in `src/cuefollow/prompter.py`) owns th
 
 | File in `src/cuefollow` | Owns |
 |---|---|
-| `prompter.py` | Window, tracking (`Tracker`), speech model, settings (`SETTINGS`), commands |
+| `prompter.py` | Window, microphone, settings (`SETTINGS`), commands |
+| `speech.py` | The speech models: `load`, `choices` and one class for each kind. Nothing else knows which one runs |
+| `tracker.py` | The words of a script and the place in them (`read_script`, `Tracker`) |
 | `takes.py`, `report.py`, `replay.py` | The record of each reading, what to record again, bad takes as tests |
 | `style.py` | Markdown, emoji, and all drawing of script text |
 | `notes.py`, `pace.py`, `shortcuts.py` | Stage notes, time left, keys that work in any program |

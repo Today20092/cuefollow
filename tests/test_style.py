@@ -4,9 +4,9 @@ import tkinter as tk
 import tkinter.font as tkfont
 
 from cuefollow import notes
-from cuefollow.prompter import Tracker, read_script
 from cuefollow.report import sentences
 from cuefollow.style import BOLD, EMOJI, ITALIC, Ink, emphasis, paragraphs, picture
+from cuefollow.tracker import Tracker, read_script
 
 SCRIPT = """Now it's four steps.
 1. Import,

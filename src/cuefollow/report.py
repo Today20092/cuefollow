@@ -14,8 +14,8 @@ from difflib import SequenceMatcher
 from itertools import pairwise
 from pathlib import Path
 
-from cuefollow.prompter import likeness, plain, read_script
 from cuefollow.takes import read_take, take_files
+from cuefollow.tracker import likeness, plain, read_script
 
 JUMP = 4.0  # Cost to move elsewhere in the script; 1 less to the start of a sentence.
 OFF = 0.01  # Cost per off-script word: nearly free, but a match wins a tie.

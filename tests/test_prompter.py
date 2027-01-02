@@ -4,8 +4,9 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from cuefollow.prompter import Prompter, Tracker, read_script
+from cuefollow.prompter import Prompter
 from cuefollow.takes import Recorder, read_take, take_files
+from cuefollow.tracker import Tracker, read_script
 
 SCRIPT = [
     "This",

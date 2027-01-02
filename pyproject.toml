@@ -12,6 +12,9 @@ dependencies = [
 dynamic = ["version"]
 classifiers = ["Operating System :: Microsoft :: Windows"]
 
+[project.optional-dependencies]
+gguf = ["transcribe-cpp==0.6.*"]  # Other speech models. See docs/models.md.
+
 [project.urls]
 Repository = "https://github.com/Today20092/cuefollow"
 

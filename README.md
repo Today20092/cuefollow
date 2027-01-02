@@ -82,6 +82,7 @@ cuefollow report                     # what to record again
 | Job | Made by others |
 |---|---|
 | Turns speech into words | [TinyASR](https://github.com/dkaraush/tinyasr) |
+| Runs other speech models, if you add them | [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), from the makers of [Handy](https://handy.computer) |
 | Hears when someone speaks | [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 |
 | Microphone and color emoji | [sounddevice](https://github.com/spatialaudio/python-sounddevice), [Pillow](https://github.com/python-pillow/Pillow) |
 | Control page | [shadcn/ui](https://ui.shadcn.com) on [UI SDK](https://ui-sdk.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) |

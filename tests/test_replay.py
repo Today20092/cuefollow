@@ -9,9 +9,10 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from cuefollow.prompter import Prompter, Tracker
+from cuefollow.prompter import Prompter
 from cuefollow.replay import KEPT, cut, report, script_words, simulate
 from cuefollow.takes import Recorder, read_take
+from cuefollow.tracker import Tracker
 
 # The copy of Prompter.tick in replay.py gives the same places as the real tick, go and pause.
 TEXT: str = (
