@@ -7,7 +7,7 @@
 `--expect` is the last words that should be behind the text at the end. The report compares with what the
 recording says the text did; trouble spots also come from the recording. takes.py owns the format of a take.
 A kept take adds to its first line: "expect" (script word) and "expect_words", and when it was cut, "t",
-"heard", "ignore" and "paused" (what the tracker had at the cut).
+"heard", "ignore", "read" and "paused" (what the tracker had at the cut).
 """
 
 import argparse
@@ -33,9 +33,10 @@ def simulate(header: dict, events: list[dict]) -> tuple[list[dict], Tracker, lis
     """Feed the events as `Prompter.tick`, `go` and `pause` do. Returns (steps, tracker, heard, paused, t)."""
     tracker = Tracker(script_words(header))
     heard = list(header.get("heard", []))
-    tracker.at, tracker.ignore, tracker.heard = (
+    tracker.at, tracker.ignore, tracker.read, tracker.heard = (
         header["at"],
         header.get("ignore", 0),
+        header.get("read", 0),
         len(heard),
     )
     paused, last, recorded = (
@@ -210,6 +211,7 @@ def cut(header: dict, events: list[dict], start: float, end: float, expect: str)
         "at": steps[-1]["recorded"],
         "heard": heard[drop:],
         "ignore": max(0, tracker.ignore - drop),
+        "read": max(0, tracker.read - drop),
         "paused": paused,
     }
     return header | state, [e | {"from": e["from"] - drop} if "words" in e else e for e in kept]

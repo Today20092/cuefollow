@@ -1,7 +1,7 @@
 # How it works
 
 1. **Listen.** The microphone goes to [TinyASR](https://github.com/dkaraush/tinyasr), a small speech model on the processor. It returns words while you speak and corrects the last ones as it hears more. Other programs, such as OBS, can use the same microphone.
-2. **Find the place.** The last 8 words are compared with the whole script. A small step needs little proof. A jump needs more matching words, and common words such as "the" do not count as proof. That is why it waits while you talk about something else.
+2. **Find the place.** The last 12 words are compared with the script. A small step needs little proof. A jump needs more matching words the further it goes, and most going back: about 4 for the last line, 7 for a thousand words back. Common words such as "the" do not count as proof, words that come again count half, and words you already read here count for nothing. That is why it waits while you talk about something else.
 3. **Move.** The text glides to the word you say next.
 
 ## Measured on one PC, 2026-12-31
