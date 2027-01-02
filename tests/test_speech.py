@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert engine.push(SECOND) == ["red", "fax"]
         assert engine.push(SECOND) == ["red", "fox", "sleeps"] == engine.push(SECOND)
         engine.restart()
-        assert engine.final == []  # ty: ignore[unresolved-attribute]
+        assert engine.final == []  # ty: ignore[missing-attribute]
 
         # The user's engine.py still replaces it without a setting, unless TinyASR is chosen by name.
         own = home / "engine.py"
@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as folder:
         for n in range(1, 60):
             assert len(engine.push(SECOND)) == n, n
         # A pause starts a new stream once, and keeps the words.
-        model = engine.stream  # ty: ignore[unresolved-attribute]
+        model = engine.stream  # ty: ignore[missing-attribute]
         with mock.patch.object(Model, "talk", False):
             begun = model.begun
             for _ in range(4):
@@ -128,10 +128,10 @@ with tempfile.TemporaryDirectory() as folder:
 
         with mock.patch.object(Model, "limit", 0):  # Without a limit it is one stream.
             _, engine = speech.load("live.gguf", home)
-            begun = engine.stream.begun  # ty: ignore[unresolved-attribute]
+            begun = engine.stream.begun  # ty: ignore[missing-attribute]
             for n in range(1, 100):
                 assert len(engine.push(SECOND)) == n
-            assert engine.stream.begun == begun  # ty: ignore[unresolved-attribute]
+            assert engine.stream.begun == begun  # ty: ignore[missing-attribute]
 
 # The setting: what is there now, or the default. A saved file that is gone stays chosen, so the screen can say so.
 models = ["Automatic", "TinyASR", "live.gguf"]

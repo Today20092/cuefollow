@@ -33,3 +33,6 @@ dev = ["ruff", "ty"]
 
 [tool.ruff]
 line-length = 110
+
+[tool.ty.environment]
+python-platform = "win32"  # The program runs only on Windows, so every computer checks it as Windows.

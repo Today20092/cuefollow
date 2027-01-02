@@ -351,7 +351,8 @@ def usb_ids() -> set[str]:
     cfg.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", only_present_usb)
     ids = ctypes.create_unicode_buffer(size.value + 1)
     cfg.CM_Get_Device_ID_ListW("USB", ids, size.value, only_present_usb)
-    return set(re.findall(r"VID_\w{4}&PID_\w{4}", ids[: size.value]))
+    # A slice of a character buffer is a str; ty only knows it as a list.
+    return set(re.findall(r"VID_\w{4}&PID_\w{4}", ids[: size.value]))  # ty: ignore[no-matching-overload]
 
 
 def elgato_plugged_in() -> bool:
@@ -534,7 +535,7 @@ class Prompter:
         font = fonts[0]
         self.ink = ink = style.Ink(c)
         small = tkfont.Font(family="Segoe UI", size=-max(20, size // 2))
-        note = tkfont.Font(family="Segoe UI", size=-26)
+        alert = tkfont.Font(family="Segoe UI", size=-26)
         space, step = font.measure(" "), round(size * look["spacing"] / 100)
         room = self.w * look["width"] // 100
         left, center = (self.w - room) // 2, look["align"] == "center"
@@ -594,7 +595,7 @@ class Prompter:
         y = stage.lines(len(self.parts), len(self.items), y, left, room, center)
         self.bar = c.create_rectangle(0, 0, 0, 0, fill="#35c46a", width=0)
         self.plate = c.create_rectangle(0, 0, 0, 0, fill="#a01919", width=0, state="hidden")
-        self.note = c.create_text(0, 0, text="", font=note, fill="white", anchor="w")
+        self.note = c.create_text(0, 0, text="", font=alert, fill="white", anchor="w")
         self.corner = Corner(c)
         self.countdown = Countdown(c, self.h)
         self.length = y + 2 * self.h
