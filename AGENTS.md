@@ -20,5 +20,5 @@ One background program (`cuefollow run`, in `src/cuefollow/prompter.py`) owns th
 - Checks: `uv run ruff check .`, `uv run ruff format --check .`, and each `uv run tests/test_*.py`. After a change in `page/`: `pnpm install`, `pnpm check` and `pnpm build` there, and commit the new `page.html`.
 - After a change to `Tracker`: `uv run tests/bench_tracker.py SCRIPT.md`, before and after.
 - Test shortcuts by posting `WM_HOTKEY` to the thread (see `tests/test_shortcuts.py`), never with real key presses.
-- The Elgato Prompter is found by panel code `IDI3311` (screen) and USB `17E9:FF1A` (cable). Both were seen on one device; if yours differs, please open an issue with `cuefollow doctor`.
+- The Elgato Prompter is found by panel code `IDI3311` (screen) and USB `17E9:FF1A` (cable). Both were seen on one device; if yours differs, please open an issue with the `ids` from `cuefollow doctor`. Another model, such as the Prompter XL (codes not known yet): add its codes to `PROMPTER_PANELS` and `PROMPTER_USB` in `prompter.py`, nothing else. Never guess them.
 - User files live in `~/CueFollow` (or `CUEFOLLOW_HOME`). Never commit scripts, takes or `phone.json`.

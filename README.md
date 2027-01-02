@@ -42,7 +42,10 @@ cuefollow shortcut   # puts an icon on your desktop
 cuefollow            # opens the control page
 ```
 
-For the Elgato Prompter, open Camera Hub once and set **Prompter > Content > Type** to **Display**.
+For the Elgato Prompter, open [Elgato Studio](https://www.elgato.com/us/en/explorer/products/capture/elgato-studio-software-overview/), select your Prompter in the list on the left and switch it to **Display** mode. Windows then uses it as an extra monitor.
+
+- **Still on Camera Hub?** Set **Prompter > Content > Type** to **Display**. Elgato Studio needs Windows 11, so Windows 10 stays on Camera Hub.
+- **Prompter XL?** Not tested, and not recognized by itself yet. Switch it to Display mode, then choose its 1920x1080 screen under **Screen** on the control page. Please [open an issue](https://github.com/Today20092/cuefollow/issues) with the `ids` part of `cuefollow doctor`, so that the next version finds it.
 
 ## Use it
 

@@ -102,6 +102,9 @@ def listen(app: Prompter) -> None:
 
 DEFAULT_MIC = "Windows default"
 ELGATO, AUTO, WINDOW = "Elgato Prompter", "Automatic", "Window"
+# To support another Prompter model, add the codes that its owner's `cuefollow doctor` prints under `ids`.
+PROMPTER_PANELS = {"IDI3311"}
+PROMPTER_USB = {"VID_17E9&PID_FF1A"}
 SETTINGS: dict[str, dict] = {
     "size": {"label": "Text size", "default": 52, "min": 28, "max": 120, "unit": "px"},
     "width": {"label": "Text width", "default": 92, "min": 30, "max": 100, "unit": "% of the screen"},
@@ -272,8 +275,8 @@ def write_script(
 Area = tuple[int, int, int, int]
 
 
-def screens() -> dict[str, Area]:
-    """Name to (x, y, width, height) of every screen. The Elgato Prompter has its own name."""
+def monitors() -> list[tuple[str, str, Area]]:
+    """Windows' number, the panel code and (x, y, width, height) of every screen."""
     user32 = ctypes.windll.user32
 
     class Info(ctypes.Structure):
@@ -295,7 +298,7 @@ def screens() -> dict[str, Area]:
             ("key", wintypes.WCHAR * 128),
         )
 
-    found: dict[str, Area] = {}
+    found: list[tuple[str, str, Area]] = []
 
     @ctypes.WINFUNCTYPE(
         wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
@@ -305,25 +308,42 @@ def screens() -> dict[str, Area]:
         user32.GetMonitorInfoW(wintypes.HMONITOR(monitor), ctypes.byref(info))
         user32.EnumDisplayDevicesW(info.device, 0, ctypes.byref(device), 0)
         r = info.monitor
-        wide, high = r.right - r.left, r.bottom - r.top
-        # Windows calls the Elgato Prompter only "Generic PnP Monitor", so go by its panel code.
-        elgato = "IDI3311" in device.id
-        name = ELGATO if elgato else f"Screen {info.device.removeprefix('\\\\.\\DISPLAY')} ({wide}x{high})"
-        found[name] = (r.left, r.top, wide, high)
+        panel = device.id.removeprefix("MONITOR\\").partition("\\")[0]
+        number = info.device.removeprefix("\\\\.\\DISPLAY")
+        found.append((number, panel, (r.left, r.top, r.right - r.left, r.bottom - r.top)))
         return True
 
     user32.EnumDisplayMonitors(None, None, each, 0)
     return found
 
 
-def elgato_plugged_in() -> bool:
-    """Whether Windows sees the Prompter's USB device, even when it is not a screen yet."""
+def named_monitors() -> dict[str, tuple[str, Area]]:
+    """Name to (panel code, area) of every screen. The Elgato Prompter has its own name."""
+    found: dict[str, tuple[str, Area]] = {}
+    for number, panel, area in monitors():
+        # Windows calls the Elgato Prompter only "Generic PnP Monitor", so go by its panel code.
+        elgato = panel in PROMPTER_PANELS and ELGATO not in found
+        found[ELGATO if elgato else f"Screen {number} ({area[2]}x{area[3]})"] = panel, area
+    return found
+
+
+def screens() -> dict[str, Area]:
+    return {name: area for name, (_, area) in named_monitors().items()}
+
+
+def usb_ids() -> set[str]:
+    """The maker and product codes of every USB device that is plugged in."""
     size, only_present_usb = wintypes.ULONG(), 0x101
     cfg = ctypes.windll.cfgmgr32
     cfg.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", only_present_usb)
     ids = ctypes.create_unicode_buffer(size.value + 1)
     cfg.CM_Get_Device_ID_ListW("USB", ids, size.value, only_present_usb)
-    return "VID_17E9&PID_FF1A" in ids[: size.value]
+    return set(re.findall(r"VID_\w{4}&PID_\w{4}", ids[: size.value]))
+
+
+def elgato_plugged_in() -> bool:
+    """Whether Windows sees the Prompter's USB device, even when it is not a screen yet."""
+    return not PROMPTER_USB.isdisjoint(usb_ids())
 
 
 class Prompter:
@@ -975,6 +995,8 @@ def doctor() -> dict:
 
     from cuefollow import __version__
 
+    # As in the background program. Without it, a scaled screen gets another size, so a name `set` refuses.
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
     todo: list[str] = []
     look = load_settings()
     try:
@@ -983,7 +1005,7 @@ def doctor() -> dict:
     except (OSError, RuntimeError) as e:
         model = None
         todo.append(f"The speech model does not load. {e}")
-    mics, there = microphones(), screens()
+    mics, there = microphones(), named_monitors()
     level = None
     try:
         with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
@@ -996,15 +1018,17 @@ def doctor() -> dict:
     except sd.PortAudioError as e:
         todo.append(f"No microphone. Connect one, or allow it in Windows Settings > Privacy & security. {e}")
     plugged = elgato_plugged_in()
-    if plugged and ELGATO not in there:
+    if ELGATO not in there and look["screen"] in (AUTO, ELGATO):
         todo.append(
-            "The Elgato Prompter is plugged in but is not a screen. In Elgato Camera Hub: Prompter > Content > "
-            "Type > Display. If it is a screen under another name, set `screen` to that name."
-        )
-    elif ELGATO not in there and look["screen"] == AUTO:
-        todo.append(
-            "No Elgato Prompter found, so the text opens in a window. For another screen: "
-            '`cuefollow set "screen=NAME"`, with a name from `screens`.'
+            "The Elgato Prompter is plugged in but is not a screen. In Elgato Studio, select the Prompter and "
+            "switch it to Display mode. In the older Camera Hub: Prompter > Content > Type > Display. If it is a "
+            'screen under another name: `cuefollow set "screen=NAME"`, with that name from `screen.choices`.'
+            if plugged
+            else "No Elgato Prompter found, so the text opens in a window. For another screen: "
+            '`cuefollow set "screen=NAME"`, with a name from `screen.choices`. CueFollow does not recognize a '
+            "Prompter XL by itself yet. Switch it to Display mode in Elgato Studio, then choose the 1920x1080 "
+            "screen that leaves `screen.choices` when you unplug it. Please send us `ids`, read while it is "
+            "plugged in: https://github.com/Today20092/cuefollow/issues"
         )
     return {
         "ok": True,
@@ -1015,6 +1039,11 @@ def doctor() -> dict:
         "mic": {"now": look["mic"], "level": level, "choices": [DEFAULT_MIC, *mics]},
         "screen": {"now": look["screen"], "choices": [AUTO, *there, WINDOW]},
         "elgato": {"plugged_in": plugged, "screen_ready": ELGATO in there},
+        "ids": {
+            "screens": {name: panel for name, (panel, _) in there.items()},
+            # Made by DisplayLink (17E9), which Prompters use, or by Elgato (0FD9).
+            "usb": sorted(i for i in usb_ids() if i.startswith(("VID_17E9", "VID_0FD9"))),
+        },
         "folder": str(HOME),
     }
 
