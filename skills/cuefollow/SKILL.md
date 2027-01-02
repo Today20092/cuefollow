@@ -44,6 +44,8 @@ Editing a file in the scripts folder also works: the screen follows within a sec
 | "Go back", "start that part again" | `cuefollow back`, `cuefollow back part` |
 | "Go to part 5", "to the ending" | `cuefollow go 5`, `cuefollow go "words of a title or of the text"`. Check `part.title` in the reply |
 | "What do I record again?" | `cuefollow report`; `cuefollow takes` lists older readings |
+| "Count down before I start", "show how long I have been going" | `cuefollow set countdown=5`, `cuefollow set timer=show` |
+| "Scroll by itself", "I have no microphone" | `cuefollow set scroll=steady speed=140` (words a minute); `scroll=voice` follows the voice again. `cuefollow speed faster`, `slower`, or `measured` for their own speed. It makes no take, so there is no report |
 | "Use my phone" | `cuefollow panel`, then **Use your phone**. Needs Tailscale on both devices. `cuefollow phone` prints the same link, which holds a secret key: show it to the user only |
 | "What are the shortcuts?" | `cuefollow status`, field `shortcuts` |
 | "Use another speech model" | Read https://github.com/Today20092/cuefollow/blob/main/docs/models.md |

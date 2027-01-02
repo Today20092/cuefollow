@@ -61,6 +61,8 @@ Press **Turn on** and read. A short welcome script is there to try.
 | Give yourself a note | Write it in `[square brackets]`. It shows in orange and is not read. |
 | Format the text | Use `1.` or `-` for lists, `**bold**`, `*italic*` and emoji 🎉. Numbers and emoji are not read. |
 | Know what to record again | Turn it off. The page lists the lines you skipped or changed. **Record again** takes you back to one. |
+| Get ready first | `cuefollow set countdown=5` counts down on the prompter each time you turn it on. `timer=show` shows how long you have been reading |
+| Scroll without your voice | `cuefollow set scroll=steady speed=140`, in words a minute. It uses no microphone, and keeps no list of lines to record again. `scroll=voice` goes back |
 | Use your phone as a remote | Press **Use your phone**. Both devices need [Tailscale](https://tailscale.com). |
 
 Your scripts are plain text files in `CueFollow\scripts` in your user folder.

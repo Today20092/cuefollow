@@ -20,6 +20,7 @@ import tkinter.font as tkfont
 import urllib.request
 import webbrowser
 from array import array
+from bisect import bisect_right
 from ctypes import wintypes
 from difflib import SequenceMatcher, get_close_matches
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,7 +28,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from cuefollow import notes, report, speech, style
-from cuefollow.pace import Corner, Pace
+from cuefollow.pace import Corner, Countdown, Pace, clock
 from cuefollow.remote import Phone
 from cuefollow.shortcuts import Shortcuts
 from cuefollow.speech import RATE
@@ -62,15 +63,20 @@ def listen(app: Prompter) -> None:
     out, engine, model = app.inbox, None, ""
     while True:
         app.on.wait()
+        if app.look["scroll"] == "steady":  # Leave the microphone and the model alone.
+            time.sleep(0.1)
+            continue
         audio: queue.Queue[bytes] = queue.Queue()
         try:
             if engine and model == app.look["speech_model"]:
                 engine.restart()
             else:
-                if model and model != app.look["speech_model"]:  # Chosen while on, or after an error.
+                if model != app.look["speech_model"]:  # Not again and again after an error.
                     out.put(("state", "Loading…"))
                 engine, model = None, app.look["speech_model"]  # Let go of the old model first.
                 _, engine = speech.load(model, HOME)
+            if not app.on.is_set() or app.look["scroll"] == "steady":  # Changed while the model loaded.
+                continue
             wanted, mics = app.look["mic"], microphones()
             if wanted != DEFAULT_MIC and wanted not in mics:
                 raise ValueError(f"{wanted} is not connected.")
@@ -78,7 +84,8 @@ def listen(app: Prompter) -> None:
                 RATE, 1600, mics.get(wanted), 1, "float32", callback=lambda d, *_, q=audio: q.put(bytes(d))
             ):
                 out.put(("state", ""))
-                while (app.look["mic"], app.look["speech_model"]) == (wanted, model) and app.on.is_set():
+                now = {"mic": wanted, "speech_model": model, "scroll": "voice"}
+                while now.items() <= app.look.items() and app.on.is_set():
                     pcm = audio.get(timeout=2)
                     while not audio.empty():
                         pcm += audio.get()
@@ -123,6 +130,10 @@ SETTINGS: dict[str, dict] = {
     "mic": {"label": "Microphone", "default": DEFAULT_MIC},
     "speech_model": {"label": "Speech model", "default": speech.AUTO},
     "time_left": {"label": "Time left", "default": "show", "choices": ["show", "hide"]},
+    "timer": {"label": "Session timer", "default": "hide", "choices": ["show", "hide"]},
+    "countdown": {"label": "Countdown seconds", "default": "off", "choices": ["off", "3", "5", "10"]},
+    "scroll": {"label": "Scrolling", "default": "voice", "choices": ["voice", "steady"]},
+    "speed": {"label": "Steady speed", "default": 150, "min": 40, "max": 300, "unit": "words a minute"},
 }
 
 
@@ -371,10 +382,15 @@ class Prompter:
         self.fonts = sorted({f for f in tkfont.families() if not f.startswith("@")}, key=str.lower)
         self.area: Area | None = None
         self.w, self.h = 1024, 600
-        self.version = ""  # Of the script file on show.
+        self.version = self.text = ""  # Of the script file on show.
         self.parts: list[tuple[str, str]] = []
         self.tracker = Tracker([])
         self.pace = Pace()
+        self.set_pace()
+        self.then = time.monotonic()  # Of the last tick.
+        self.wait = 0.0  # Seconds of the countdown to go.
+        self.spent: float | None = None  # Seconds of reading since it was turned on. None: not begun.
+        self.spot = 0.0  # Steady scrolling: `tracker.at`, and how much of that word has gone by.
         self.stage: notes.Places = {}
         self.styles: list[style.Paragraph] = []  # One for each of `parts`.
         self.heard: list[str] = []  # Every word of this session so far.
@@ -439,13 +455,14 @@ class Prompter:
 
     def turn_off(self) -> None:
         self.on.clear()
-        self.take, self.heard = None, []
+        self.take, self.heard, self.wait = None, [], 0.0
         self.moved = -math.inf
         self.root.withdraw()
 
     def load(self, file: Path) -> None:
         """Show a script. An edited one keeps the place, by the words around it."""
         self.version, text = version(file), read_file(file)
+        self.text = text
         parts, self.stage = read_script(text), notes.find(text, read_script)
         self.styles = style.paragraphs(text)
         tracker = Tracker([w for kind, text in parts if kind == "say" for w in text.split()])
@@ -465,9 +482,15 @@ class Prompter:
             self.new_take()
 
     def new_take(self) -> None:
-        """Start a new record: the prompter was turned on, or its text changed."""
-        script = self.look["script"]
-        self.take = Recorder(TAKES, script, read_file(script_file(script)), self.tracker.at, self.heard)
+        """Start a new record: reading can begin, or the text changed. Without listening there is nothing to record."""
+        self.take = None
+        if not self.wait and not self.pace.fixed:
+            self.take = Recorder(TAKES, self.look["script"], self.text, self.tracker.at, self.heard)
+            if self.paused:
+                self.take.pause(True)
+
+    def set_pace(self) -> None:
+        self.pace.fixed = self.look["speed"] / 60 if self.look["scroll"] == "steady" else None
 
     def remember(self, **values) -> None:
         self.look.update(values)
@@ -482,7 +505,14 @@ class Prompter:
         changed = {n: {"from": self.look[n], "to": v} for n, v in new.items() if self.look[n] != v}
         if changed:
             self.remember(**new)
-            self.stale = True
+            # These do not change how the words look, and a redraw would jerk the moving text.
+            self.stale |= bool(changed.keys() - {"timer", "countdown", "scroll", "speed"})
+            self.set_pace()
+        if "scroll" in changed:
+            self.state = ""
+            self.pace.jump()
+            if self.on.is_set():
+                self.new_take()
         return changed
 
     def lay_out(self) -> None:
@@ -564,25 +594,33 @@ class Prompter:
         self.plate = c.create_rectangle(0, 0, 0, 0, fill="#a01919", width=0, state="hidden")
         self.note = c.create_text(0, 0, text="", font=note, fill="white", anchor="w")
         self.corner = Corner(c)
+        self.countdown = Countdown(c, self.h)
         self.length = y + 2 * self.h
         c.configure(scrollregion=(0, -self.h, self.w, y + self.h))
         self.shown = 0
         self.dim()
         self.y = self.target()
 
-    def line(self) -> int:
-        at = min(self.tracker.at, len(self.items) - 1)
-        return max((i for i, (first, _) in enumerate(self.lines) if first <= at), default=0)
+    def line(self, at: float | None = None) -> int:
+        at = min(self.tracker.at if at is None else at, len(self.items) - 1)
+        return max(0, bisect_right(self.lines, at, key=lambda line: line[0]) - 1)
 
     def target(self) -> float:
-        """Top of the view: it glides through a line as its words are said."""
+        """Top of the view."""
         if not self.lines:
             return -self.h
-        i = self.line()
+        # Steady: the average around the place, so that short lines, headings and notes do not make it lurch.
+        near = [self.spot + n for n in range(-6, 7)] if self.pace.fixed else [self.tracker.at]
+        return sum(map(self.height, near)) / len(near) - self.h * self.look["reading_line"] / 100
+
+    def height(self, at: float) -> float:
+        """Of a place in the text: it glides through a line as its words are said."""
+        at = max(0, at)
+        i = self.line(at)
         first, y = self.lines[i]
         after, below = self.lines[i + 1] if i + 1 < len(self.lines) else (len(self.items), y + self.step)
-        done = (min(self.tracker.at, after) - first) / max(1, after - first)
-        return y + (below - y) * done - self.h * self.look["reading_line"] / 100
+        done = (min(at, after) - first) / max(1, after - first)
+        return y + (below - y) * done
 
     def dim(self) -> None:
         at = self.tracker.at
@@ -591,7 +629,19 @@ class Prompter:
             self.ink.paint(self.items[i], style.SAID if i < at else self.fills[i], i < at)
         self.shown = at
 
+    def scroll(self, seconds: float) -> None:
+        """Steady scrolling: move on by this much time. A jump since the last call is the new place."""
+        if int(self.spot) != self.tracker.at:
+            self.spot = self.tracker.at
+        if seconds and self.pace.fixed and self.tracker.at < len(self.tracker.words):
+            self.spot = min(self.spot + seconds * self.pace.fixed, len(self.tracker.words))
+            self.tracker.jump(int(self.spot))
+            self.moved = time.monotonic()
+
     def tick(self) -> None:
+        now = time.monotonic()
+        step, self.then = now - self.then, now
+        smooth = min(step, 0.25)  # After a hitch, go on from the same place.
         heard = None
         while not self.inbox.empty():
             kind, value = self.inbox.get()
@@ -601,24 +651,42 @@ class Prompter:
                 self.level = value
             else:
                 self.state = value
+        if self.pace.fixed:  # The last messages of a microphone that is closing.
+            heard, self.level, self.state = None, 0.0, ""
         if heard is not None:
             self.heard = heard
-            if self.paused:
+            if self.paused or self.wait:
                 self.tracker.heard = self.tracker.ignore = len(heard)
             elif self.tracker.at != self.tracker.hear(heard):
                 self.moved = time.monotonic()
             if self.take:
                 self.take.hear(heard, self.tracker.at)
-        self.pace.hear(self.tracker.at, time.monotonic())
+        if not self.pace.fixed:
+            self.pace.hear(self.tracker.at, now)
         while not self.calls.empty():
             request, reply = self.calls.get()
             reply.put(self.answer(request))
+        live = self.on.is_set() and not self.paused and not self.state
+        if self.wait and live:
+            self.wait = max(0.0, self.wait - smooth)
+            if not self.wait:
+                self.new_take()
+        elif self.pace.fixed:
+            self.scroll(smooth if live else 0)
+        if self.on.is_set() and not self.paused and self.tracker.at < len(self.tracker.words):
+            if self.spent is not None:
+                self.spent += step
+            elif self.moved > -math.inf:
+                self.spent = 0.0
         if self.stale:
             self.stale = False
             self.lay_out()
         self.dim()
         gap = self.target() - self.y
-        self.y += gap * 0.08 if abs(gap) > 0.5 else 0
+        if self.pace.fixed:
+            self.y += gap * (1 - math.exp(-smooth / 0.2))  # As below, at any frame rate.
+        else:
+            self.y += gap * 0.08 if abs(gap) > 0.5 else 0
         c, top = self.canvas, round(self.y)
         c.yview_moveto((top + self.h) / self.length)
         foot = top + self.h
@@ -631,7 +699,12 @@ class Prompter:
         c.coords(self.plate, 0, foot - 58, self.w, foot - 6)
         c.itemconfigure(self.plate, state="normal" if text else "hidden")
         c.tag_raise(self.note)
-        left = "" if text or self.look["time_left"] == "hide" else self.time_left()
+        # On the half of the screen that the speaker does not read.
+        side = 0.25 if self.look["reading_line"] > 50 else 0.75
+        self.countdown.show(0 if text else math.ceil(self.wait), self.w // 2, top + round(self.h * side))
+        clocks = [clock(self.spent or 0)] if self.look["timer"] == "show" else []
+        clocks += [self.time_left()] if self.look["time_left"] == "show" else []
+        left = "" if text else " · ".join(filter(None, clocks))
         first = self.lines[self.line()][0] if left else 0
         end = next((i for i, _ in self.lines if i > first), len(self.items))
         self.corner.show(left, self.w, foot - 8, self.items[first:end] if left else [])
@@ -644,11 +717,17 @@ class Prompter:
             self.take.jump(self.tracker.at)
 
     def pause(self, paused: bool | None = None) -> None:
-        """Pause or go on; without a value, the other of the two."""
+        """Pause or go on; without a value, the other of the two. A countdown starts over, as nobody reads yet."""
         self.paused = not self.paused if paused is None else paused
+        if self.wait:
+            self.start_countdown()
         self.pace.stop()
         if self.take:
             self.take.pause(self.paused)
+
+    def start_countdown(self) -> None:
+        length = self.look["countdown"]
+        self.wait = 0.0 if length == "off" else float(length)
 
     def move_line(self, by: int) -> None:
         if self.lines:
@@ -666,6 +745,7 @@ class Prompter:
         if by > 0:
             self.go(next((s for s in starts if s > at), starts[-1]))
         else:
+            at -= round(2 * (self.pace.fixed or 0))  # The text moved on between two presses.
             self.go(next((s for s in reversed(starts) if s < at), 0))
 
     def resize(self, by: int) -> None:
@@ -709,6 +789,10 @@ class Prompter:
             "next_words": " ".join(words[at : at + 8]),
             "seconds_left": round(self.pace.seconds(len(words) - at)) if words else None,
             "left_words": self.time_left(),
+            "countdown": math.ceil(self.wait) or None,
+            "seconds_read": None if self.spent is None else int(self.spent),
+            "speed": self.look["speed"] if self.pace.fixed else None,
+            "measured_speed": self.pace.measured(),
             "paused": self.paused,
             "reading_now": self.reading(),
             "mic_level": round(self.level, 2),
@@ -840,7 +924,11 @@ class Prompter:
                 if file.stem != self.look["script"] or version(file) != self.version:
                     self.load(file)
                 if not self.on.is_set():
-                    self.state, self.paused = "Loading…", False
+                    self.state, self.paused = "" if self.pace.fixed else "Loading…", False
+                    self.spent = None
+                    if self.pace.fixed and self.tracker.at == len(self.tracker.words):
+                        self.tracker.jump(0)  # No voice will bring it back from the end.
+                    self.start_countdown()
                     self.on.set()
                     self.new_take()
                     self.root.deiconify()
@@ -859,6 +947,15 @@ class Prompter:
                     extra["undo"] = "cuefollow set " + " ".join(
                         f'"{n}={c["from"]}"' for n, c in changed.items()
                     )
+            case "speed":
+                rule, now, own = SETTINGS["speed"], self.look["speed"], self.pace.measured()
+                wanted = {"faster": now + 10, "slower": now - 10, "measured": own}[given["to"]]
+                if wanted is None:
+                    raise Refused(
+                        "not_measured",
+                        "Your own speed is not known yet. Read for about half a minute with scroll=voice first.",
+                    )
+                extra["changed"] = self.change({"speed": max(rule["min"], min(wanted, rule["max"]))})
             case "go":
                 self.go(self.find(str(given["target"])))
             case "move":
@@ -990,7 +1087,10 @@ def start() -> None:
 
 
 def doctor() -> dict:
-    """Is everything there to read a script? Listens to the microphone for a second; keeps nothing."""
+    """Is everything there to read a script? Listens to the microphone for a second; keeps nothing.
+
+    Steady scrolling needs no speech model and no microphone, so they are not tried then.
+    """
     import sounddevice as sd
 
     from cuefollow import __version__
@@ -999,18 +1099,21 @@ def doctor() -> dict:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
     todo: list[str] = []
     look = load_settings()
+    steady, model = look["scroll"] == "steady", None
     try:
-        model, engine = speech.load(look["speech_model"], HOME)
-        engine.push(bytes(4 * RATE))
+        if not steady:
+            model, engine = speech.load(look["speech_model"], HOME)
+            engine.push(bytes(4 * RATE))
     except (OSError, RuntimeError) as e:
         model = None
         todo.append(f"The speech model does not load. {e}")
     mics, there = microphones(), named_monitors()
     level = None
     try:
-        with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
-            level = round(loudness(bytes(stream.read(RATE)[0])), 2)
-        if not level:
+        if not steady:
+            with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
+                level = round(loudness(bytes(stream.read(RATE)[0])), 2)
+        if not steady and not level:
             todo.append(
                 "The microphone gives no sound at all. Check its mute button, and Windows Settings > Privacy & "
                 "security > Microphone > Let desktop apps access your microphone."
@@ -1032,7 +1135,7 @@ def doctor() -> dict:
         )
     return {
         "ok": True,
-        "ready": bool(model and level),
+        "ready": steady or bool(model and level),
         "to_do": todo,
         "version": __version__,
         "model": model,
@@ -1170,8 +1273,10 @@ def parser() -> Parser:
     p.add_argument("target", help="part number, or words copied from the script")
     p = add("back", "Go back to the start of this paragraph or part, or of the one before.", careful=True)
     p.add_argument("unit", choices=["paragraph", "part"], nargs="?", default="paragraph")
-    add("pause", "Stop following the voice.", careful=True)
-    add("resume", "Follow the voice again.")
+    add("pause", "Stop the text, and a countdown.", careful=True)
+    add("resume", "Go on after a pause. A countdown starts over.")
+    p = add("speed", "Steady scrolling: 10 words a minute faster or slower, or your own measured speed.")
+    p.add_argument("to", choices=["faster", "slower", "measured"])
     add("panel", "Open the control page in the browser.")
     p = add("phone", "Control the prompter from a phone on Tailscale: prints the secret link. `off` ends it.")
     p.add_argument("turn", nargs="?", choices=["on", "off"], default="on", help="off also forgets the key")
