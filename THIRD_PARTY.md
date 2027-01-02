@@ -6,6 +6,7 @@
 | [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 | MIT, below | `src/cuefollow/engine/silero_vad.onnx` |
 | [Pillow](https://github.com/python-pillow/Pillow) | MIT-CMU | installed with the program |
 | [sounddevice](https://github.com/spatialaudio/python-sounddevice) | MIT | installed with the program |
+| [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) | MIT | not included; installed only with the extra `gguf` |
 | [Geist](https://github.com/vercel/geist-font) font | SIL Open Font License 1.1 | inside `page.html` |
 | [React](https://react.dev), [shadcn/ui](https://ui.shadcn.com), [UI SDK](https://ui-sdk.dev), [Lucide](https://lucide.dev) and the packages in `page/package.json` | their own licenses | inside `page.html` |
 

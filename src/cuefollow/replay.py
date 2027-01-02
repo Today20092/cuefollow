@@ -15,8 +15,9 @@ import json
 import sys
 from pathlib import Path
 
-from cuefollow.prompter import COMMON, TAKES, Tracker, plain, read_script
+from cuefollow.prompter import TAKES
 from cuefollow.takes import read_take, take_files
+from cuefollow.tracker import COMMON, Tracker, plain, read_script
 
 KEPT = Path("tests/takes")  # Run it from the repository.
 # The speech model answers every 0.1 s, but a take only records changes. A longer gap means the program
