@@ -2,7 +2,7 @@
 
 **A free teleprompter that follows your voice, for the Elgato Prompter on Windows.**
 
-[Set it up](#set-it-up) · [Use it](#use-it) · [How it works](docs/how-it-works.md) · [Use another speech model](docs/models.md)
+[Set it up](#set-it-up) · [Use it](#use-it) · [What it is made of](#what-it-is-made-of) · [How it works](docs/how-it-works.md) · [Use another speech model](docs/models.md)
 
 > The Elgato Prompter application sucks, and the voice thing never has worked for me. I bought this two years ago, really excited about the teleprompter and being able to use it with my voice and have it track my words. But they never ended up making it good for Windows.
 >
@@ -83,20 +83,24 @@ cuefollow report                     # what to record again
 - [The skill](skills/cuefollow/SKILL.md) covers setup and daily use. Install it with `npx skills add Today20092/cuefollow`.
 - [AGENTS.md](AGENTS.md) is for changing the code.
 
-## Built with
+## What it is made of
 
-| Job | Made by others |
-|---|---|
-| Turns speech into words | [TinyASR](https://github.com/dkaraush/tinyasr) |
-| Runs other speech models, if you add them | [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), from the makers of [Handy](https://handy.computer) |
-| Hears when someone speaks | [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 |
-| Microphone and color emoji | [sounddevice](https://github.com/spatialaudio/python-sounddevice), [Pillow](https://github.com/python-pillow/Pillow) |
-| Control page | [shadcn/ui](https://ui.shadcn.com) on [UI SDK](https://ui-sdk.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) |
-| Icons and font | [Lucide](https://lucide.dev), [Geist](https://github.com/vercel/geist-font) |
-| QR code for the phone | [uqr](https://github.com/unjs/uqr) |
-| Install and build | [uv](https://docs.astral.sh/uv/), [Vite](https://vite.dev) |
+One Python program in the background listens, finds your place and draws the text. Everything else only sends it requests or keeps your files.
 
-Thank you to the people who make them.
+<img src="docs/images/stack.svg" alt="Diagram. Main path: you speak, the microphone hears you, the sound becomes words, the words give your place in the script, and the text moves on the prompter screen. A control page, a command and a phone remote control the program. It reads and saves your files in a folder on the PC." width="560">
+
+| Piece | What it does | Built with |
+|---|---|---|
+| Microphone | Passes your voice on | [sounddevice](https://github.com/spatialaudio/python-sounddevice) |
+| Words | Turns speech into words on your processor | [TinyASR](https://github.com/dkaraush/tinyasr), with [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 to hear when someone speaks. Or a model you add, through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) from the makers of [Handy](https://handy.computer) |
+| Your place | Compares your last words with the script | Our own Python code |
+| Prompter screen | Draws the text and moves it | Python's Tkinter, and [Pillow](https://github.com/python-pillow/Pillow) for color emoji |
+| Control page | Scripts, settings and what to record again, in your browser | TypeScript, [React](https://react.dev), [shadcn/ui](https://ui.shadcn.com) on [UI SDK](https://ui-sdk.dev), [Tailwind CSS](https://tailwindcss.com), [Lucide](https://lucide.dev) icons, [Geist](https://github.com/vercel/geist-font) font |
+| Command | The same jobs for the terminal and AI agents | Python, with JSON answers |
+| Phone remote | Turns the prompter on and off, pauses and moves the text. Works only after you press **Use your phone** | The same page, over [Tailscale](https://tailscale.com). [uqr](https://github.com/unjs/uqr) draws the QR code |
+| Your folder | Keeps scripts, settings and the words of each reading | Markdown and JSON files |
+
+[uv](https://docs.astral.sh/uv/) installs it and [Vite](https://vite.dev) builds the page. Thank you to the people who make these parts.
 
 ## Update or remove
 
