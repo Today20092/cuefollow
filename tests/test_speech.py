@@ -179,7 +179,9 @@ sound = SimpleNamespace(
     _initialize=lambda: None,
 )
 app = SimpleNamespace(
-    inbox=queue.Queue(), on=threading.Event(), look={"mic": prompter.DEFAULT_MIC, "speech_model": "one"}
+    inbox=queue.Queue(),
+    on=threading.Event(),
+    look={"mic": prompter.DEFAULT_MIC, "speech_model": "one", "scroll": "voice"},
 )
 
 

@@ -1,4 +1,4 @@
-"""Time left in a script, from the speaker's own reading speed, and its place in the corner of the window."""
+"""Time left in a script, from the speaker's own reading speed or a steady one, and the clocks on the window."""
 
 import tkinter as tk
 import tkinter.font as tkfont
@@ -14,6 +14,7 @@ class Pace:
 
     def __init__(self) -> None:
         self.words, self.time = 0, 0.0  # The evidence. It lasts as long as the program runs.
+        self.fixed: float | None = None  # Words a second of steady scrolling. It is no evidence.
         self.jump()
 
     def stop(self) -> None:
@@ -40,7 +41,13 @@ class Pace:
             self.time += now - self.when
         self.at, self.when = at, now
 
+    def measured(self) -> int | None:
+        """The speaker's own words a minute, once there is enough evidence."""
+        return round(60 * self.words / self.time) if self.time >= TRUST else None
+
     def seconds(self, words_left: int) -> float:
+        if self.fixed:
+            return words_left / self.fixed
         return words_left * (self.time + TRUST) / (self.words + START * TRUST)
 
     def label(self, words_left: int) -> str:
@@ -58,6 +65,30 @@ class Pace:
         if n is None:
             n = self.shown = 0 if s < 60 else int(s / 60 + 0.5)
         return f"about {n} min left" if n else "under 1 min left"
+
+
+def clock(seconds: float) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02}"
+
+
+class Countdown:
+    """The seconds to go, large, on a black plate over the text."""
+
+    def __init__(self, canvas: tk.Canvas, height: int) -> None:
+        """Make it after the words, so it lies over them."""
+        self.canvas, self.half = canvas, height // 6
+        self.plate = canvas.create_rectangle(0, 0, 0, 0, fill="black", outline="#ffa94d", width=4)
+        font = tkfont.Font(family="Segoe UI Semibold", size=-height // 4)
+        self.text = canvas.create_text(0, 0, font=font, fill="white")
+
+    def show(self, seconds: int, x: int, y: int) -> None:
+        """Centered at x, y. 0 hides it."""
+        c, half = self.canvas, self.half
+        c.coords(self.plate, x - half, y - half, x + half, y + half)
+        c.coords(self.text, x, y)
+        c.itemconfigure(self.text, text=seconds)
+        for item in (self.plate, self.text):
+            c.itemconfigure(item, state="normal" if seconds else "hidden")
 
 
 class Corner:

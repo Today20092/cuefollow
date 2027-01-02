@@ -28,8 +28,12 @@ ALLOWED: dict[str, list[dict]] = {
         {"unit": "part", "by": 1},
         {"unit": "line", "by": -10_000},
     ],
+    "speed": [{"to": "faster"}, {"to": "slower"}],
 }
-SHOWN = ("on", "script", "part", "word", "words", "next_words", "left_words", "paused", "problem")
+SHOWN = (
+    *("on", "script", "part", "word", "words", "next_words", "left_words", "paused", "problem"),
+    *("countdown", "seconds_read", "speed"),
+)
 MOST = 1000  # Bytes in a request.
 
 

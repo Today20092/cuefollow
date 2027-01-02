@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from cuefollow import prompter
+from cuefollow.pace import Pace
 from cuefollow.prompter import Prompter, Refused
 from cuefollow.takes import take_files
 from cuefollow.tracker import Tracker, read_script
@@ -24,7 +25,8 @@ class Window(Prompter):
         self.look = prompter.load_settings() | {"script": "Talk"}
         self.on, self.heard, self.take, self.stale = threading.Event(), [], None, False
         self.tracker = Tracker(read_script(WORDS)[0][1].split())
-        self.fonts = []
+        self.fonts, self.text, self.state = [], WORDS, ""
+        self.wait, self.paused, self.pace = 0.0, False, Pace()
         self.on.set()
         self.new_take()
 
@@ -63,6 +65,14 @@ with tempfile.TemporaryDirectory() as folder:
         assert app.take is None
         assert [f.read_bytes() for f in take_files(takes)] == [kept]
         assert prompter.load_settings()["last_take"] == "off"
+
+        # Back to the voice from steady scrolling: still off. And the switch alone records nothing in steady mode.
+        app.change({"scroll": "steady"})
+        app.change({"scroll": "voice"})
+        assert app.take is None
+        app.change({"scroll": "steady", "last_take": "on"})
+        assert app.take is None
+        app.change({"scroll": "voice", "last_take": "off"})
 
         # On again: saving goes on, without the words from before.
         switch(app, "on")

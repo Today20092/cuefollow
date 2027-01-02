@@ -4,6 +4,15 @@
 2. **Find the place.** The last 8 words are compared with the whole script. A small step needs little proof. A jump needs more matching words, and common words such as "the" do not count as proof. That is why it waits while you talk about something else.
 3. **Move.** The text glides to the word you say next.
 
+## Without your voice
+
+With `scroll=steady` the text moves at `speed` words a minute, and the microphone and the speech model stay off. Short lines and headings are evened out, so it does not lurch. At the end it stops.
+
+- Nobody listens, so there is no take, no report and no measurement of your speed. Switch to steady in the middle of a reading and its take ends there.
+- `cuefollow speed measured` sets the speed to your own, from what you read by voice since the program started. It needs 20 seconds of reading.
+- The countdown runs each time the prompter is turned on, once the microphone is ready. **Record again** turns the prompter on when it is off, so it gets the countdown too. **Continue** after a pause does not: you are already in front of the camera. Pausing in the countdown stops it, and Continue starts it over.
+- The session timer starts when the text first moves by voice or by itself. It stands still during a pause and at the end of the script, and starts at 0 the next time you turn the prompter on.
+
 ## Measured on one PC, 2026-12-31
 
 On 150 seconds of real talk, with 10% of the script words changed or removed:
