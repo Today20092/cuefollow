@@ -81,6 +81,9 @@ export function App() {
   const deaf =
     !stopped && status.on && status.problem && status.problem !== "Loading…"
 
+  const noMic = status.problem?.startsWith("No microphone")
+  const loading = !stopped && status.on && status.problem === "Loading…"
+
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-center gap-3">
@@ -202,16 +205,14 @@ export function App() {
                   <AlertTitle>It cannot hear you</AlertTitle>
                   <AlertDescription className="flex flex-col items-start gap-2">
                     {status.problem}
-                    {status.problem?.startsWith("No microphone") && (
-                      <Button
-                        size="sm"
-                        className="text-foreground"
-                        variant="outline"
-                        onClick={() => goTo("mic")}
-                      >
-                        Choose a microphone
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      className="text-foreground"
+                      variant="outline"
+                      onClick={() => goTo(noMic ? "mic" : "speech-model")}
+                    >
+                      {noMic ? "Choose a microphone" : "Choose a speech model"}
+                    </Button>
                   </AlertDescription>
                 </Alert>
               )}
@@ -240,7 +241,11 @@ export function App() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Scripts current={status.script} act={act} />
-        <LookCard look={status.settings} act={act} />
+        <LookCard
+          look={status.settings}
+          voice={loading ? "Loading…" : deaf && !noMic ? "Not working" : ""}
+          act={act}
+        />
       </div>
       <Toaster />
     </main>

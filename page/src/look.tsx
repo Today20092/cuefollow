@@ -17,7 +17,12 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import {
   Select,
   SelectContent,
@@ -70,9 +75,18 @@ function Amount({
   )
 }
 
-export function LookCard({ look, act }: { look: Look; act: Act }) {
+export function LookCard({
+  look,
+  voice,
+  act,
+}: {
+  look: Look
+  /** What the speech model is doing, when that is not simply working. */
+  voice: string
+  act: Act
+}) {
   const [rules, setRules] = useState<Rules>()
-  // Also each time a list opens: a microphone or screen can be plugged in later.
+  // Also each time a list opens: a screen, microphone or model file can be added later.
   const refresh = useCallback(() => {
     run<{ settings: Rules }>("settings").then(
       (answer) => setRules(answer.settings),
@@ -87,7 +101,7 @@ export function LookCard({ look, act }: { look: Look; act: Act }) {
     act("set", {
       values: Object.fromEntries(
         Object.entries(rules)
-          .filter(([name]) => name !== "mic" && name !== "screen")
+          .filter(([name]) => !["screen", "mic", "speech_model"].includes(name))
           .map(([name, rule]) => [name, rule.default])
       ),
     })
@@ -97,7 +111,7 @@ export function LookCard({ look, act }: { look: Look; act: Act }) {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Screen and microphone</h2>
+            <h2>Screen, microphone and voice</h2>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -143,6 +157,49 @@ export function LookCard({ look, act }: { look: Look; act: Act }) {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+            </Field>
+            <Field>
+              <div className="flex justify-between gap-2">
+                <FieldLabel htmlFor="speech-model">
+                  {rules.speech_model.label}
+                </FieldLabel>
+                <span role="status" className="text-sm text-muted-foreground">
+                  {voice}
+                </span>
+              </div>
+              <Select
+                onOpenChange={(open) => open && refresh()}
+                value={look.speech_model}
+                onValueChange={(model) => model && set({ speech_model: model })}
+              >
+                <SelectTrigger
+                  id="speech-model"
+                  className="w-full"
+                  aria-describedby="speech-model-help"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {rules.speech_model.choices?.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription id="speech-model-help">
+                To add one, put a .gguf file in the models folder inside your
+                CueFollow folder.{" "}
+                <a
+                  href="https://github.com/Today20092/cuefollow/blob/main/docs/models.md"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  How to add a model
+                </a>
+              </FieldDescription>
             </Field>
           </FieldGroup>
         </CardContent>

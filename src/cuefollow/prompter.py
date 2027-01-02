@@ -67,7 +67,7 @@ def listen(app: Prompter) -> None:
             if engine and model == app.look["speech_model"]:
                 engine.restart()
             else:
-                if engine:  # Another model was chosen while the prompter was on.
+                if model and model != app.look["speech_model"]:  # Chosen while on, or after an error.
                     out.put(("state", "Loading…"))
                 engine, model = None, app.look["speech_model"]  # Let go of the old model first.
                 _, engine = speech.load(model, HOME)

@@ -205,6 +205,7 @@ with mock.patch.dict(sys.modules, {"sounddevice": sound}), mock.patch.object(spe
     app.look["speech_model"] = "bad.gguf"
     until("state", "bad.gguf is broken.")
     app.look["speech_model"] = "one"
+    until("state", "Loading…")  # Not the old error while the good model loads.
     until("words", ["one"])
     app.on.clear()
     until("level", 0.0)

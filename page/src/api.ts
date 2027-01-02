@@ -7,6 +7,7 @@ export type Look = {
   align: string
   notes: string
   mic: string
+  speech_model: string
   screen: string
   time_left: string
 }
