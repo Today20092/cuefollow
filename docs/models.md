@@ -33,7 +33,7 @@ The setting `speech_model` chooses what turns your voice into words:
 
 - **Choose a model with "streaming" in its [description](https://github.com/handy-computer/transcribe.cpp#readme).** Whisper and most Parakeet models give their words only after you stop, so CueFollow refuses them.
 - It runs on the processor, so the graphics card stays free. Larger models are more accurate and slower. If the text falls behind your voice, use a smaller one.
-- Only `moonshine-streaming-tiny` was tested, on Linux with a recorded speech. On a busy 4-core PC from 2014 it needed 0.6 to 0.9 s of work for each second of talk. It was usually 0.1 s behind, but up to 6 s behind when the speaker did not pause for 23 s. TinyASR stays the better choice on a slow PC.
+- Only `moonshine-streaming-tiny` was tested, on Linux with a recorded speech. On a busy 4-core PC from 2014 it needed 0.6 to 0.9 s of work for each second of talk. It was usually 0.1 s behind, but up to 6 s behind when the speaker did not pause for 23 s. TinyASR was the better choice on a slow PC, measured with its model before the one of 2027-01-02.
 
 ## Use any other model
 
