@@ -1,7 +1,7 @@
 """Keyboard shortcuts that work while another program has the focus.
 
 Windows `RegisterHotKey`, not a keyboard hook: the program only ever hears these combinations. They are
-taken while the prompter is on and given back when it is off. A hotkey belongs to the thread that
+taken while the prompter is on and given back when it is off, or when the setting `shortcuts` is off. A hotkey belongs to the thread that
 registered it, so one thread does the registering and runs the message loop.
 """
 
@@ -30,7 +30,7 @@ KEYS = (
 
 
 class Shortcuts(threading.Thread):
-    """Needs `app.on` (an Event), `app.paused` and `app.calls` (the queue of requests)."""
+    """Needs `app.on` (an Event), `app.look`, `app.paused` and `app.calls` (the queue of requests)."""
 
     def __init__(self, app, test: bool) -> None:
         super().__init__(daemon=True)  # Windows frees the keys when the program ends.
@@ -40,7 +40,13 @@ class Shortcuts(threading.Thread):
         self.prefix = "Ctrl+Alt+" + ("Shift+Win+" if test else "")
         self.taken: frozenset[int] = frozenset()  # Ids that another program owns.
 
+    def wanted(self) -> bool:
+        return self.app.look["shortcuts"] == "on"
+
     def listing(self) -> list[dict]:
+        """The keys, or none when the owner turned them off."""
+        if not self.wanted():
+            return []
         return [
             {"keys": self.prefix + key, "does": does, "taken": i in self.taken}
             for i, (key, _, does, _) in enumerate(KEYS, 1)
@@ -55,7 +61,7 @@ class Shortcuts(threading.Thread):
         msg = wintypes.MSG()
         registered = False
         while True:
-            if self.app.on.is_set() != registered:
+            if (self.app.on.is_set() and self.wanted()) != registered:
                 registered = not registered
                 if registered:
                     self.taken = frozenset(

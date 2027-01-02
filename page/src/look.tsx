@@ -1,14 +1,10 @@
-import { useEffect, useState } from "react"
+import { TextAlignCenterIcon, TextAlignStartIcon } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 
-import { run, type Look, type Rule } from "@/api"
+import type { Look, Rule, Rules } from "@/api"
+import { parse } from "@/script"
+import { Screen } from "@/screen"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   Combobox,
   ComboboxContent,
@@ -18,20 +14,14 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-type Act = (command: string, given?: Record<string, unknown>) => Promise<void>
-type Rules = Record<keyof Look, Rule>
 const numbers = ["size", "width", "spacing", "reading_line"] as const
+
+const sample = parse(
+  "## Your script\n\nThe words you **say** turn grey, and the text moves up by itself.\n\n[A note to you]"
+)
 
 /** A slider that follows the finger at once, and the prompter's own value otherwise. */
 function Amount({
@@ -45,6 +35,8 @@ function Amount({
 }) {
   const [drag, setDrag] = useState<number>()
   const shown = drag ?? value
+  const timer = useRef(0)
+  useEffect(() => () => clearTimeout(timer.current), [])
   return (
     <Field>
       <div className="flex justify-between gap-2">
@@ -61,155 +53,113 @@ function Amount({
         value={[shown]}
         onValueChange={(next) => {
           const n = Array.isArray(next) ? next[0] : next
+          clearTimeout(timer.current)
           setDrag(n)
           onSet(n)
         }}
-        onValueCommit={() => window.setTimeout(() => setDrag(undefined), 600)}
+        onValueCommit={() => {
+          clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => setDrag(undefined), 600)
+        }}
       />
     </Field>
   )
 }
 
-export function LookCard({ look, act }: { look: Look; act: Act }) {
-  const [rules, setRules] = useState<Rules>()
-  useEffect(() => {
-    void run<{ settings: Rules }>("settings").then((answer) =>
-      setRules(answer.settings)
-    )
-  }, [])
-  if (!rules) return null
-
-  const set = (values: Partial<Look>) => void act("set", { values })
+/** How the text looks on the prompter. */
+export function LookPanel({
+  look,
+  rules,
+  picture,
+  set,
+}: {
+  look: Look
+  rules: Rules
+  /** Draw a sample. Without it, a larger picture is already beside the controls. */
+  picture?: boolean
+  set: (values: Partial<Look>) => void
+}) {
   const reset = () =>
-    act("set", {
-      values: Object.fromEntries(
-        Object.entries(rules)
-          .filter(([name]) => name !== "mic")
-          .map(([name, rule]) => [name, rule.default])
-      ),
-    })
+    set(
+      Object.fromEntries(
+        [...numbers, "font" as const, "align" as const].map((name) => [
+          name,
+          rules[name].default,
+        ])
+      )
+    )
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Look</h2>
-        </CardTitle>
-        <CardAction>
-          <Button variant="ghost" size="sm" onClick={() => void reset()}>
-            Reset
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          {numbers.map((name) => (
-            <Amount
-              key={name}
-              rule={rules[name]}
-              value={look[name]}
-              onSet={(n) => set({ [name]: n })}
-            />
-          ))}
-          <Field>
-            <FieldLabel htmlFor="font">Font</FieldLabel>
-            <Combobox
-              value={look.font}
-              onValueChange={(font) => font && set({ font })}
-            >
-              <ComboboxInput id="font" />
-              <ComboboxContent>
-                <ComboboxEmpty>No font has that name.</ComboboxEmpty>
-                <ComboboxList>
-                  {rules.font.choices?.map((font) => (
-                    <ComboboxItem key={font} value={font} label={font}>
-                      <span style={{ fontFamily: `"${font}", sans-serif` }}>
-                        {font}
-                      </span>
-                    </ComboboxItem>
-                  ))}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </Field>
-          <Field>
-            <FieldLabel id="align">Align</FieldLabel>
-            <ToggleGroup
-              aria-labelledby="align"
-              variant="outline"
-              value={[look.align]}
-              onValueChange={(next) => next[0] && set({ align: next[0] })}
-            >
-              <ToggleGroupItem value="left">Left</ToggleGroupItem>
-              <ToggleGroupItem value="center">Center</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-          <Field>
-            <FieldLabel id="time-left">Time left on the prompter</FieldLabel>
-            <ToggleGroup
-              aria-labelledby="time-left"
-              variant="outline"
-              value={[look.time_left]}
-              onValueChange={(next) => next[0] && set({ time_left: next[0] })}
-            >
-              <ToggleGroupItem value="show">Show</ToggleGroupItem>
-              <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-          <Field>
-            <FieldLabel id="notes">{rules.notes.label}</FieldLabel>
-            <ToggleGroup
-              aria-labelledby="notes"
-              variant="outline"
-              value={[look.notes]}
-              onValueChange={(next) => next[0] && set({ notes: next[0] })}
-            >
-              <ToggleGroupItem value="show">Show</ToggleGroupItem>
-              <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="screen">Screen</FieldLabel>
-            <Select
-              value={look.screen}
-              onValueChange={(screen) => screen && set({ screen })}
-            >
-              <SelectTrigger id="screen" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {rules.screen.choices?.map((screen) => (
-                    <SelectItem key={screen} value={screen}>
-                      {screen}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="mic">Microphone</FieldLabel>
-            <Select
-              value={look.mic}
-              onValueChange={(mic) => mic && set({ mic })}
-            >
-              <SelectTrigger id="mic" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {rules.mic.choices?.map((mic) => (
-                    <SelectItem key={mic} value={mic}>
-                      {mic}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+    <section
+      aria-labelledby="look"
+      className="flex flex-col gap-4 rounded-xl border bg-card p-4"
+    >
+      <div className="flex items-center justify-between">
+        <h2 id="look" className="font-medium">
+          Look
+        </h2>
+        <Button variant="ghost" size="sm" onClick={reset}>
+          Reset
+        </Button>
+      </div>
+      {picture && (
+        <Screen
+          script={sample}
+          at={5}
+          look={look}
+          role="img"
+          aria-label="Sample of the text on the prompter"
+        />
+      )}
+      <FieldGroup>
+        {numbers.map((name) => (
+          <Amount
+            key={name}
+            rule={rules[name]}
+            value={look[name]}
+            onSet={(n) => set({ [name]: n })}
+          />
+        ))}
+        <Field>
+          <FieldLabel htmlFor="font">Font</FieldLabel>
+          <Combobox
+            value={look.font}
+            onValueChange={(font) => font && set({ font })}
+          >
+            <ComboboxInput id="font" />
+            <ComboboxContent>
+              <ComboboxEmpty>No font has that name.</ComboboxEmpty>
+              <ComboboxList>
+                {rules.font.choices?.map((font) => (
+                  <ComboboxItem key={font} value={font} label={font}>
+                    <span style={{ fontFamily: `"${font}", sans-serif` }}>
+                      {font}
+                    </span>
+                  </ComboboxItem>
+                ))}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </Field>
+        <Field>
+          <FieldLabel id="align">Align</FieldLabel>
+          <ToggleGroup
+            aria-labelledby="align"
+            variant="outline"
+            value={[look.align]}
+            onValueChange={(next) => next[0] && set({ align: next[0] })}
+          >
+            <ToggleGroupItem value="left">
+              <TextAlignStartIcon data-icon="inline-start" />
+              Left
+            </ToggleGroupItem>
+            <ToggleGroupItem value="center">
+              <TextAlignCenterIcon data-icon="inline-start" />
+              Center
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </Field>
+      </FieldGroup>
+    </section>
   )
 }

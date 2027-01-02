@@ -20,290 +20,23 @@ import tkinter.font as tkfont
 import urllib.request
 import webbrowser
 from array import array
+from bisect import bisect_right
 from ctypes import wintypes
 from difflib import SequenceMatcher, get_close_matches
-from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
-from cuefollow import notes, style
-from cuefollow.pace import Corner, Pace
+from cuefollow import notes, report, speech, style
+from cuefollow.pace import Corner, Countdown, Pace, clock
 from cuefollow.remote import Phone
 from cuefollow.shortcuts import Shortcuts
+from cuefollow.speech import RATE
 from cuefollow.takes import Recorder
+from cuefollow.tracker import Tracker, plain, read_script
 
-ENGINE = Path(__file__).parent / "engine"
-RATE = 16000
-
-
-# --- The script -------------------------------------------------------------
-
-
-def read_script(text: str) -> list[tuple[str, str]]:
-    """Return ("heading" | "say", text) paragraphs. [Stage notes] are left out; notes.py shows them."""
-    return [(p.kind, p.text) for p in style.paragraphs(text)]
-
-
-def plain(word: str) -> str:
-    return re.sub(r"[^\w]", "", word.lower())
-
-
-# --- Following the voice ----------------------------------------------------
-
-
-@lru_cache(maxsize=100_000)
-def likeness(a: str, b: str) -> float:
-    if a == b:
-        return 2.0
-    if min(len(a), len(b)) >= 4 and SequenceMatcher(None, a, b).ratio() >= 0.75:
-        return 1.5
-    return -1.0
-
-
-# Words that come up in any sentence, so they say little about the place in the script.
-COMMON = frozenset(
-    [
-        "a",
-        "about",
-        "all",
-        "also",
-        "am",
-        "an",
-        "and",
-        "any",
-        "are",
-        "as",
-        "at",
-        "be",
-        "because",
-        "been",
-        "but",
-        "by",
-        "can",
-        "come",
-        "could",
-        "did",
-        "do",
-        "does",
-        "dont",
-        "for",
-        "from",
-        "get",
-        "go",
-        "going",
-        "gonna",
-        "got",
-        "had",
-        "has",
-        "have",
-        "he",
-        "her",
-        "here",
-        "him",
-        "his",
-        "how",
-        "i",
-        "if",
-        "ill",
-        "im",
-        "in",
-        "is",
-        "it",
-        "its",
-        "just",
-        "know",
-        "like",
-        "lets",
-        "make",
-        "me",
-        "my",
-        "need",
-        "no",
-        "not",
-        "now",
-        "of",
-        "ok",
-        "on",
-        "one",
-        "or",
-        "our",
-        "out",
-        "really",
-        "right",
-        "say",
-        "see",
-        "she",
-        "should",
-        "so",
-        "some",
-        "something",
-        "that",
-        "thats",
-        "the",
-        "their",
-        "them",
-        "then",
-        "there",
-        "theres",
-        "these",
-        "they",
-        "thing",
-        "this",
-        "those",
-        "to",
-        "too",
-        "two",
-        "up",
-        "us",
-        "very",
-        "want",
-        "was",
-        "way",
-        "we",
-        "well",
-        "were",
-        "what",
-        "when",
-        "where",
-        "which",
-        "who",
-        "why",
-        "will",
-        "with",
-        "would",
-        "yeah",
-        "yes",
-        "you",
-        "your",
-        "youre",
-    ]
-)
-
-
-class Tracker:
-    """Where the speaker is in the script. `at` is the next word to say."""
-
-    TAIL = 8
-
-    def __init__(self, words: list[str]) -> None:
-        self.words = [plain(w) for w in words]
-        self.at = 0
-        self.ignore = 0  # Words heard before a manual jump say nothing about the new place.
-        self.heard = 0
-
-    def jump(self, at: int) -> None:
-        self.at = max(0, min(at, len(self.words)))
-        self.ignore = self.heard
-
-    def hear(self, heard: list[str]) -> int:
-        """Take every word heard so far (the last ones may still change) and return `at`."""
-        self.heard = len(heard)
-        self.ignore = min(self.ignore, self.heard)
-        tail = [p for w in heard[max(self.ignore, len(heard) - self.TAIL) :] if (p := plain(w))]
-        if not tail:
-            return self.at
-        best, best_at = 0.0, self.at
-        # For each script word: (score, telling words) of the best match that ends there.
-        above = [(0.0, 0)] * (len(self.words) + 1)
-        for i, said in enumerate(tail):  # Local alignment of the last words with the script.
-            row = [(0.0, 0)]
-            left_out = len(tail) - 1 - i
-            for j, word in enumerate(self.words):
-                like = likeness(said, word)
-                score, telling = above[j]
-                match = (score + like, telling + (like > 0 and word not in COMMON))
-                cell = max(
-                    (0.0, 0),
-                    match,
-                    (above[j + 1][0] - 1, above[j + 1][1]),
-                    (row[j][0] - bool(word), row[j][1]),
-                )
-                row.append(cell if cell[0] > 0 else (0.0, 0))
-                if like > 0 and left_out <= 1:
-                    score = match[0] - left_out
-                    cost, enough = self._price(j + 1 - self.at, score, match[1], len(tail))
-                    if enough and score - cost > best:
-                        best, best_at = score - cost, j + 1
-            above = row
-        if not -3 <= best_at - self.at < 0:  # A step back this small is the model changing its mind.
-            self.at = best_at
-            while self.at < len(self.words) and not self.words[self.at]:  # An emoji or a dash is not said.
-                self.at += 1
-        return self.at
-
-    @staticmethod
-    def _price(step: int, score: float, telling: int, heard: int) -> tuple[float, bool]:
-        """(cost, whether the match is enough) for moving `step` words. A matched word scores 2."""
-        if -3 <= step <= 6:
-            return 0.0, score >= min(4.0, 2.0 * heard)
-        if -NEAR <= step <= 30:  # Saying the last lines again, or skipping one.
-            return 1.0, score >= 6 and telling >= 1 or score >= 8
-        return 3.0, score >= 8 and telling >= 2 or score >= 10
-
-
-NEAR = 80
-
-
-# --- The speech model -------------------------------------------------------
-
-
-class TinyAsr:
-    """Live English recognition on the CPU."""
-
-    def __init__(self) -> None:
-        self.lib = lib = ctypes.CDLL(str(ENGINE / "tinyasr.dll"))
-        p, s, n = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
-        for name, result, takes in (
-            ("load_file", p, [s, s, s, n]),
-            ("set_threads", None, [p, ctypes.c_uint32]),
-            ("session_new", p, [p, s, p, ctypes.c_uint32, ctypes.c_int, s, n]),
-            ("session_push", s, [p, s, n]),
-            ("session_free", None, [p]),
-        ):
-            f = getattr(lib, f"tinyasr_{name}")
-            f.restype, f.argtypes = result, takes
-        err = ctypes.create_string_buffer(512)
-        model = lib.tinyasr_load_file(
-            str(ENGINE / "en-es-it-pt.tzf").encode(), str(ENGINE / "silero_vad.onnx").encode(), err, 512
-        )
-        if not model:
-            raise RuntimeError(f"Speech model: {err.value.decode()}")
-        lib.tinyasr_set_threads(model, 4)
-        self.model, self.session = model, None
-        self.restart()
-
-    def restart(self) -> None:
-        """Forget what was heard."""
-        err = ctypes.create_string_buffer(512)
-        self.lib.tinyasr_session_free(self.session)
-        self.session = self.lib.tinyasr_session_new(self.model, b"en", None, 1, 0, err, 512)
-        if not self.session:
-            raise RuntimeError(f"Speech model: {err.value.decode()}")
-        self.final: list[str] = []
-        self.open: list[str] = []
-
-    def push(self, pcm: bytes) -> list[str]:
-        """Take 32-bit float mono audio at 16 kHz and return every word heard so far."""
-        for event in json.loads(self.lib.tinyasr_session_push(self.session, pcm, len(pcm) // 4) or b"[]"):
-            if event["type"] == "commit":
-                self.final += [w["text"] for w in event["words"]]
-                self.open = []
-            elif event["type"] == "partial":
-                self.open = [w["text"] for w in event["open"] + event["tail"]]
-        return self.final + self.open
-
-
-def load_engine():
-    """TinyASR, or the user's own model: the class `Engine` in engine.py in the CueFollow folder. See docs/models.md."""
-    if not OWN_ENGINE.is_file():
-        return TinyAsr()
-    names: dict = {"__file__": str(OWN_ENGINE), "__name__": "engine"}
-    try:
-        exec(compile(OWN_ENGINE.read_text(encoding="utf-8-sig"), str(OWN_ENGINE), "exec"), names)  # noqa: S102
-        return names["Engine"]()
-    except Exception as e:  # Whatever is wrong in that file, say it instead of stopping.
-        raise RuntimeError(f"Your engine.py: {type(e).__name__}: {e}") from e
+# --- The microphone ---------------------------------------------------------
 
 
 def loudness(pcm: bytes) -> float:
@@ -313,30 +46,56 @@ def loudness(pcm: bytes) -> float:
     return max(0.0, min(1.0, 1 + math.log10(max(rms, 1e-6)) / 3))
 
 
-def microphones() -> dict[str, int]:
-    """Input name to device number. MME only: it resamples, and other apps can use the mic too."""
-    import sounddevice as sd
+def sound() -> ModuleType:
+    """sounddevice. Its import starts PortAudio, so it fails when the sound of Windows does not work."""
+    try:
+        import sounddevice
+    except Exception as e:  # Its own error class cannot be imported then either.
+        raise ValueError(f"The sound of this computer does not start. {e}") from e
+    return sounddevice
 
-    return {
-        d["name"]: d["index"]
-        for d in sd.query_devices()
-        if d["max_input_channels"] and "MME" in sd.query_hostapis(d["hostapi"])["name"]
-    }
+
+def microphones() -> dict[str, int]:
+    """Input name to device number. MME only: it resamples, and other apps can use the mic too.
+
+    None when the sound does not work: then `listen` and `doctor` say what is wrong.
+    """
+    with contextlib.suppress(ValueError):
+        sd = sound()
+        with contextlib.suppress(sd.PortAudioError):
+            return {
+                d["name"]: d["index"]
+                for d in sd.query_devices()
+                if d["max_input_channels"] and "MME" in sd.query_hostapis(d["hostapi"])["name"]
+            }
+    return {}
 
 
 def listen(app: Prompter) -> None:
     """Thread: while the prompter is on, microphone to ("words" | "level" | "state", value) messages."""
-    import sounddevice as sd
-
-    out, engine = app.inbox, None
+    out, engine, model = app.inbox, None, ""
     while True:
         app.on.wait()
+        if app.look["scroll"] == "steady":  # Leave the microphone and the model alone.
+            time.sleep(0.1)
+            continue
+        try:
+            sd = sound()
+        except ValueError as e:
+            out.put(("state", f"No microphone. {e}"))
+            time.sleep(1)
+            continue
         audio: queue.Queue[bytes] = queue.Queue()
         try:
-            if engine:
+            if engine and model == app.look["speech_model"]:
                 engine.restart()
             else:
-                engine = load_engine()
+                if model != app.look["speech_model"]:  # Not again and again after an error.
+                    out.put(("state", "Loading…"))
+                engine, model = None, app.look["speech_model"]  # Let go of the old model first.
+                _, engine = speech.load(model, HOME)
+            if not app.on.is_set() or app.look["scroll"] == "steady":  # Changed while the model loaded.
+                continue
             wanted, mics = app.look["mic"], microphones()
             if wanted != DEFAULT_MIC and wanted not in mics:
                 raise ValueError(f"{wanted} is not connected.")
@@ -344,7 +103,8 @@ def listen(app: Prompter) -> None:
                 RATE, 1600, mics.get(wanted), 1, "float32", callback=lambda d, *_, q=audio: q.put(bytes(d))
             ):
                 out.put(("state", ""))
-                while app.look["mic"] == wanted and app.on.is_set():
+                now = {"mic": wanted, "speech_model": model, "scroll": "voice"}
+                while now.items() <= app.look.items() and app.on.is_set():
                     pcm = audio.get(timeout=2)
                     while not audio.empty():
                         pcm += audio.get()
@@ -360,14 +120,18 @@ def listen(app: Prompter) -> None:
         out.put(("words", []))
         out.put(("level", 0.0))
         time.sleep(1)
-        sd._terminate()  # PortAudio only sees a replugged mic after a restart.
-        sd._initialize()
+        for restart in (sd._terminate, sd._initialize):  # PortAudio only sees a replugged mic after it.
+            with contextlib.suppress(sd.PortAudioError):
+                restart()
 
 
 # --- Settings: one catalogue for the page, the commands and the file ---
 
 DEFAULT_MIC = "Windows default"
 ELGATO, AUTO, WINDOW = "Elgato Prompter", "Automatic", "Window"
+# To support another Prompter model, add the codes that its owner's `cuefollow doctor` prints under `ids`.
+PROMPTER_PANELS = {"IDI3311"}
+PROMPTER_USB = {"VID_17E9&PID_FF1A"}
 SETTINGS: dict[str, dict] = {
     "size": {"label": "Text size", "default": 52, "min": 28, "max": 120, "unit": "px"},
     "width": {"label": "Text width", "default": 92, "min": 30, "max": 100, "unit": "% of the screen"},
@@ -384,7 +148,14 @@ SETTINGS: dict[str, dict] = {
     "notes": {"label": "Stage notes", "default": "show", "choices": ["show", "hide"]},
     "screen": {"label": "Screen", "default": AUTO},
     "mic": {"label": "Microphone", "default": DEFAULT_MIC},
+    "speech_model": {"label": "Speech model", "default": speech.AUTO},
     "time_left": {"label": "Time left", "default": "show", "choices": ["show", "hide"]},
+    "last_take": {"label": "Last take", "default": "on", "choices": ["on", "off"]},
+    "shortcuts": {"label": "Keyboard shortcuts", "default": "on", "choices": ["on", "off"]},
+    "timer": {"label": "Session timer", "default": "hide", "choices": ["show", "hide"]},
+    "countdown": {"label": "Countdown seconds", "default": "off", "choices": ["off", "3", "5", "10"]},
+    "scroll": {"label": "Scrolling", "default": "voice", "choices": ["voice", "steady"]},
+    "speed": {"label": "Steady speed", "default": 150, "min": 40, "max": 300, "unit": "words a minute"},
 }
 
 
@@ -397,7 +168,7 @@ class Refused(Exception):
 
 
 def check(name: str, value, choices: list[str] | None = None):
-    """The value in its proper type, or Refused. `choices` are the installed fonts, or the connected microphones or screens."""
+    """The value in its proper type, or Refused. `choices` are what is there now, such as the installed fonts."""
     if name not in SETTINGS:
         near = get_close_matches(name, SETTINGS, 1, 0.4)
         raise Refused("unknown_setting", f"No setting named {name}.", closest=near, valid=list(SETTINGS))
@@ -441,7 +212,6 @@ TAKES = HOME / "takes"
 SAVED = HOME / "settings.json"
 PHONE = HOME / "phone.json"
 LOG = HOME / "cuefollow.log"
-OWN_ENGINE = HOME / "engine.py"
 PAGE = Path(__file__).with_name("page.html")
 WELCOME = Path(__file__).with_name("welcome.md")
 URL = f"http://127.0.0.1:{PORT}"
@@ -538,8 +308,8 @@ def write_script(
 Area = tuple[int, int, int, int]
 
 
-def screens() -> dict[str, Area]:
-    """Name to (x, y, width, height) of every screen. The Elgato Prompter has its own name."""
+def monitors() -> list[tuple[str, str, Area]]:
+    """Windows' number, the panel code and (x, y, width, height) of every screen."""
     user32 = ctypes.windll.user32
 
     class Info(ctypes.Structure):
@@ -561,7 +331,7 @@ def screens() -> dict[str, Area]:
             ("key", wintypes.WCHAR * 128),
         )
 
-    found: dict[str, Area] = {}
+    found: list[tuple[str, str, Area]] = []
 
     @ctypes.WINFUNCTYPE(
         wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
@@ -571,25 +341,43 @@ def screens() -> dict[str, Area]:
         user32.GetMonitorInfoW(wintypes.HMONITOR(monitor), ctypes.byref(info))
         user32.EnumDisplayDevicesW(info.device, 0, ctypes.byref(device), 0)
         r = info.monitor
-        wide, high = r.right - r.left, r.bottom - r.top
-        # Windows calls the Elgato Prompter only "Generic PnP Monitor", so go by its panel code.
-        elgato = "IDI3311" in device.id
-        name = ELGATO if elgato else f"Screen {info.device.removeprefix('\\\\.\\DISPLAY')} ({wide}x{high})"
-        found[name] = (r.left, r.top, wide, high)
+        panel = device.id.removeprefix("MONITOR\\").partition("\\")[0]
+        number = info.device.removeprefix("\\\\.\\DISPLAY")
+        found.append((number, panel, (r.left, r.top, r.right - r.left, r.bottom - r.top)))
         return True
 
     user32.EnumDisplayMonitors(None, None, each, 0)
     return found
 
 
-def elgato_plugged_in() -> bool:
-    """Whether Windows sees the Prompter's USB device, even when it is not a screen yet."""
+def named_monitors() -> dict[str, tuple[str, Area]]:
+    """Name to (panel code, area) of every screen. The Elgato Prompter has its own name."""
+    found: dict[str, tuple[str, Area]] = {}
+    for number, panel, area in monitors():
+        # Windows calls the Elgato Prompter only "Generic PnP Monitor", so go by its panel code.
+        elgato = panel in PROMPTER_PANELS and ELGATO not in found
+        found[ELGATO if elgato else f"Screen {number} ({area[2]}x{area[3]})"] = panel, area
+    return found
+
+
+def screens() -> dict[str, Area]:
+    return {name: area for name, (_, area) in named_monitors().items()}
+
+
+def usb_ids() -> set[str]:
+    """The maker and product codes of every USB device that is plugged in."""
     size, only_present_usb = wintypes.ULONG(), 0x101
     cfg = ctypes.windll.cfgmgr32
     cfg.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", only_present_usb)
     ids = ctypes.create_unicode_buffer(size.value + 1)
     cfg.CM_Get_Device_ID_ListW("USB", ids, size.value, only_present_usb)
-    return "VID_17E9&PID_FF1A" in ids[: size.value]
+    # A slice of a character buffer is a str; ty only knows it as a list.
+    return set(re.findall(r"VID_\w{4}&PID_\w{4}", ids[: size.value]))  # ty: ignore[no-matching-overload]
+
+
+def elgato_plugged_in() -> bool:
+    """Whether Windows sees the Prompter's USB device, even when it is not a screen yet."""
+    return not PROMPTER_USB.isdisjoint(usb_ids())
 
 
 class Prompter:
@@ -617,10 +405,15 @@ class Prompter:
         self.fonts = sorted({f for f in tkfont.families() if not f.startswith("@")}, key=str.lower)
         self.area: Area | None = None
         self.w, self.h = 1024, 600
-        self.version = ""  # Of the script file on show.
+        self.version = self.text = ""  # Of the script file on show.
         self.parts: list[tuple[str, str]] = []
         self.tracker = Tracker([])
         self.pace = Pace()
+        self.set_pace()
+        self.then = time.monotonic()  # Of the last tick.
+        self.wait = 0.0  # Seconds of the countdown to go.
+        self.spent: float | None = None  # Seconds of reading since it was turned on. None: not begun.
+        self.spot = 0.0  # Steady scrolling: `tracker.at`, and how much of that word has gone by.
         self.stage: notes.Places = {}
         self.styles: list[style.Paragraph] = []  # One for each of `parts`.
         self.heard: list[str] = []  # Every word of this session so far.
@@ -685,13 +478,14 @@ class Prompter:
 
     def turn_off(self) -> None:
         self.on.clear()
-        self.take, self.heard = None, []
+        self.take, self.heard, self.wait = None, [], 0.0
         self.moved = -math.inf
         self.root.withdraw()
 
     def load(self, file: Path) -> None:
         """Show a script. An edited one keeps the place, by the words around it."""
         self.version, text = version(file), read_file(file)
+        self.text = text
         parts, self.stage = read_script(text), notes.find(text, read_script)
         self.styles = style.paragraphs(text)
         tracker = Tracker([w for kind, text in parts if kind == "say" for w in text.split()])
@@ -711,9 +505,15 @@ class Prompter:
             self.new_take()
 
     def new_take(self) -> None:
-        """Start a new record: the prompter was turned on, or its text changed."""
-        script = self.look["script"]
-        self.take = Recorder(TAKES, script, read_file(script_file(script)), self.tracker.at, self.heard)
+        """Start a new record: reading can begin, or the text or `last_take` changed. Nobody listens: no record."""
+        self.take = None
+        if self.look["last_take"] == "on" and not self.wait and not self.pace.fixed:
+            self.take = Recorder(TAKES, self.look["script"], self.text, self.tracker.at, self.heard)
+            if self.paused:
+                self.take.pause(True)
+
+    def set_pace(self) -> None:
+        self.pace.fixed = self.look["speed"] / 60 if self.look["scroll"] == "steady" else None
 
     def remember(self, **values) -> None:
         self.look.update(values)
@@ -723,11 +523,19 @@ class Prompter:
         """Check every value, then apply and save them together. Returns what changed."""
         mics = list(microphones()) if "mic" in wanted else []
         lists = {"font": self.fonts, "mic": mics, "screen": [*screens(), WINDOW]}
+        lists["speech_model"] = speech.choices(HOME)
         new = {name: check(name, value, lists.get(name)) for name, value in wanted.items()}
         changed = {n: {"from": self.look[n], "to": v} for n, v in new.items() if self.look[n] != v}
         if changed:
             self.remember(**new)
-            self.stale = True
+            # These do not change how the words look, and a redraw would jerk the moving text.
+            self.stale |= bool(changed.keys() - {"timer", "countdown", "scroll", "speed"})
+            self.set_pace()
+        if "scroll" in changed:
+            self.state = ""
+            self.pace.jump()
+        if changed.keys() & {"scroll", "last_take"} and self.on.is_set():
+            self.new_take()
         return changed
 
     def lay_out(self) -> None:
@@ -747,7 +555,7 @@ class Prompter:
         font = fonts[0]
         self.ink = ink = style.Ink(c)
         small = tkfont.Font(family="Segoe UI", size=-max(20, size // 2))
-        note = tkfont.Font(family="Segoe UI", size=-26)
+        alert = tkfont.Font(family="Segoe UI", size=-26)
         space, step = font.measure(" "), round(size * look["spacing"] / 100)
         room = self.w * look["width"] // 100
         left, center = (self.w - room) // 2, look["align"] == "center"
@@ -807,27 +615,35 @@ class Prompter:
         y = stage.lines(len(self.parts), len(self.items), y, left, room, center)
         self.bar = c.create_rectangle(0, 0, 0, 0, fill="#35c46a", width=0)
         self.plate = c.create_rectangle(0, 0, 0, 0, fill="#a01919", width=0, state="hidden")
-        self.note = c.create_text(0, 0, text="", font=note, fill="white", anchor="w")
+        self.note = c.create_text(0, 0, text="", font=alert, fill="white", anchor="w")
         self.corner = Corner(c)
+        self.countdown = Countdown(c, self.h)
         self.length = y + 2 * self.h
         c.configure(scrollregion=(0, -self.h, self.w, y + self.h))
         self.shown = 0
         self.dim()
         self.y = self.target()
 
-    def line(self) -> int:
-        at = min(self.tracker.at, len(self.items) - 1)
-        return max((i for i, (first, _) in enumerate(self.lines) if first <= at), default=0)
+    def line(self, at: float | None = None) -> int:
+        at = min(self.tracker.at if at is None else at, len(self.items) - 1)
+        return max(0, bisect_right(self.lines, at, key=lambda line: line[0]) - 1)
 
     def target(self) -> float:
-        """Top of the view: it glides through a line as its words are said."""
+        """Top of the view."""
         if not self.lines:
             return -self.h
-        i = self.line()
+        # Steady: the average around the place, so that short lines, headings and notes do not make it lurch.
+        near = [self.spot + n for n in range(-6, 7)] if self.pace.fixed else [self.tracker.at]
+        return sum(map(self.height, near)) / len(near) - self.h * self.look["reading_line"] / 100
+
+    def height(self, at: float) -> float:
+        """Of a place in the text: it glides through a line as its words are said."""
+        at = max(0, at)
+        i = self.line(at)
         first, y = self.lines[i]
         after, below = self.lines[i + 1] if i + 1 < len(self.lines) else (len(self.items), y + self.step)
-        done = (min(self.tracker.at, after) - first) / max(1, after - first)
-        return y + (below - y) * done - self.h * self.look["reading_line"] / 100
+        done = (min(at, after) - first) / max(1, after - first)
+        return y + (below - y) * done
 
     def dim(self) -> None:
         at = self.tracker.at
@@ -836,7 +652,19 @@ class Prompter:
             self.ink.paint(self.items[i], style.SAID if i < at else self.fills[i], i < at)
         self.shown = at
 
+    def scroll(self, seconds: float) -> None:
+        """Steady scrolling: move on by this much time. A jump since the last call is the new place."""
+        if int(self.spot) != self.tracker.at:
+            self.spot = self.tracker.at
+        if seconds and self.pace.fixed and self.tracker.at < len(self.tracker.words):
+            self.spot = min(self.spot + seconds * self.pace.fixed, len(self.tracker.words))
+            self.tracker.jump(int(self.spot))
+            self.moved = time.monotonic()
+
     def tick(self) -> None:
+        now = time.monotonic()
+        step, self.then = now - self.then, now
+        smooth = min(step, 0.25)  # After a hitch, go on from the same place.
         heard = None
         while not self.inbox.empty():
             kind, value = self.inbox.get()
@@ -846,24 +674,42 @@ class Prompter:
                 self.level = value
             else:
                 self.state = value
+        if self.pace.fixed:  # The last messages of a microphone that is closing.
+            heard, self.level, self.state = None, 0.0, ""
         if heard is not None:
             self.heard = heard
-            if self.paused:
+            if self.paused or self.wait:
                 self.tracker.heard = self.tracker.ignore = len(heard)
             elif self.tracker.at != self.tracker.hear(heard):
                 self.moved = time.monotonic()
             if self.take:
                 self.take.hear(heard, self.tracker.at)
-        self.pace.hear(self.tracker.at, time.monotonic())
+        if not self.pace.fixed:
+            self.pace.hear(self.tracker.at, now)
         while not self.calls.empty():
             request, reply = self.calls.get()
             reply.put(self.answer(request))
+        live = self.on.is_set() and not self.paused and not self.state
+        if self.wait and live:
+            self.wait = max(0.0, self.wait - smooth)
+            if not self.wait:
+                self.new_take()
+        elif self.pace.fixed:
+            self.scroll(smooth if live else 0)
+        if self.on.is_set() and not self.paused and self.tracker.at < len(self.tracker.words):
+            if self.spent is not None:
+                self.spent += step
+            elif self.moved > -math.inf:
+                self.spent = 0.0
         if self.stale:
             self.stale = False
             self.lay_out()
         self.dim()
         gap = self.target() - self.y
-        self.y += gap * 0.08 if abs(gap) > 0.5 else 0
+        if self.pace.fixed:
+            self.y += gap * (1 - math.exp(-smooth / 0.2))  # As below, at any frame rate.
+        else:
+            self.y += gap * 0.08 if abs(gap) > 0.5 else 0
         c, top = self.canvas, round(self.y)
         c.yview_moveto((top + self.h) / self.length)
         foot = top + self.h
@@ -876,7 +722,12 @@ class Prompter:
         c.coords(self.plate, 0, foot - 58, self.w, foot - 6)
         c.itemconfigure(self.plate, state="normal" if text else "hidden")
         c.tag_raise(self.note)
-        left = "" if text or self.look["time_left"] == "hide" else self.time_left()
+        # On the half of the screen that the speaker does not read.
+        side = 0.25 if self.look["reading_line"] > 50 else 0.75
+        self.countdown.show(0 if text else math.ceil(self.wait), self.w // 2, top + round(self.h * side))
+        clocks = [clock(self.spent or 0)] if self.look["timer"] == "show" else []
+        clocks += [self.time_left()] if self.look["time_left"] == "show" else []
+        left = "" if text else " · ".join(filter(None, clocks))
         first = self.lines[self.line()][0] if left else 0
         end = next((i for i, _ in self.lines if i > first), len(self.items))
         self.corner.show(left, self.w, foot - 8, self.items[first:end] if left else [])
@@ -889,11 +740,17 @@ class Prompter:
             self.take.jump(self.tracker.at)
 
     def pause(self, paused: bool | None = None) -> None:
-        """Pause or go on; without a value, the other of the two."""
+        """Pause or go on; without a value, the other of the two. A countdown starts over, as nobody reads yet."""
         self.paused = not self.paused if paused is None else paused
+        if self.wait:
+            self.start_countdown()
         self.pace.stop()
         if self.take:
             self.take.pause(self.paused)
+
+    def start_countdown(self) -> None:
+        length = self.look["countdown"]
+        self.wait = 0.0 if length == "off" else float(length)
 
     def move_line(self, by: int) -> None:
         if self.lines:
@@ -911,6 +768,7 @@ class Prompter:
         if by > 0:
             self.go(next((s for s in starts if s > at), starts[-1]))
         else:
+            at -= round(2 * (self.pace.fixed or 0))  # The text moved on between two presses.
             self.go(next((s for s in reversed(starts) if s < at), 0))
 
     def resize(self, by: int) -> None:
@@ -954,6 +812,10 @@ class Prompter:
             "next_words": " ".join(words[at : at + 8]),
             "seconds_left": round(self.pace.seconds(len(words) - at)) if words else None,
             "left_words": self.time_left(),
+            "countdown": math.ceil(self.wait) or None,
+            "seconds_read": None if self.spent is None else int(self.spent),
+            "speed": self.look["speed"] if self.pace.fixed else None,
+            "measured_speed": self.pace.measured(),
             "paused": self.paused,
             "reading_now": self.reading(),
             "mic_level": round(self.level, 2),
@@ -1014,6 +876,7 @@ class Prompter:
                 now["font"]["choices"] = self.fonts
                 now["mic"]["choices"] = [DEFAULT_MIC, *microphones()]
                 now["screen"]["choices"] = [AUTO, *screens(), WINDOW]
+                now["speech_model"]["choices"] = speech.choices(HOME)
                 return {"settings": now}
             case "scripts":
                 files = [SCRIPTS / f"{n}.md" for n in script_names()]
@@ -1031,18 +894,19 @@ class Prompter:
                     ],
                 }
             case "takes" | "report":  # Long work: Door runs these outside the window's thread.
-                from cuefollow import report  # Here, because report.py imports from this file.
-
+                off = self.look["last_take"] == "off"
+                note = "Last take is off, so new readings are not saved. `cuefollow set last_take=on` turns it on."
+                extra = {"warnings": [note]} if off else {}
                 if command == "takes":
-                    return {"takes": report.take_list(TAKES)}
+                    return {"takes": report.take_list(TAKES)} | extra
                 found = report.take_report(TAKES, given.get("take"))
                 if not found:
                     raise Refused(
                         "no_take",
-                        "No such take. A take is kept once someone has read out loud.",
+                        note if off else "No such take. A take is kept once someone has read out loud.",
                         next=[{"run": "cuefollow takes"}],
                     )
-                return found
+                return found | extra
             case "read":
                 file = script_file(given["name"])
                 return {
@@ -1086,7 +950,11 @@ class Prompter:
                 if file.stem != self.look["script"] or version(file) != self.version:
                     self.load(file)
                 if not self.on.is_set():
-                    self.state, self.paused = "Loading…", False
+                    self.state, self.paused = "" if self.pace.fixed else "Loading…", False
+                    self.spent = None
+                    if self.pace.fixed and self.tracker.at == len(self.tracker.words):
+                        self.tracker.jump(0)  # No voice will bring it back from the end.
+                    self.start_countdown()
                     self.on.set()
                     self.new_take()
                     self.root.deiconify()
@@ -1105,6 +973,15 @@ class Prompter:
                     extra["undo"] = "cuefollow set " + " ".join(
                         f'"{n}={c["from"]}"' for n, c in changed.items()
                     )
+            case "speed":
+                rule, now, own = SETTINGS["speed"], self.look["speed"], self.pace.measured()
+                wanted = {"faster": now + 10, "slower": now - 10, "measured": own}[given["to"]]
+                if wanted is None:
+                    raise Refused(
+                        "not_measured",
+                        "Your own speed is not known yet. Read for about half a minute with scroll=voice first.",
+                    )
+                extra["changed"] = self.change({"speed": max(rule["min"], min(wanted, rule["max"]))})
             case "go":
                 self.go(self.find(str(given["target"])))
             case "move":
@@ -1236,50 +1113,70 @@ def start() -> None:
 
 
 def doctor() -> dict:
-    """Is everything there to read a script? Listens to the microphone for a second; keeps nothing."""
-    import sounddevice as sd
+    """Is everything there to read a script? Listens to the microphone for a second; keeps nothing.
 
+    Steady scrolling needs no speech model and no microphone, so they are not tried then.
+    """
     from cuefollow import __version__
 
+    # As in the background program. Without it, a scaled screen gets another size, so a name `set` refuses.
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
     todo: list[str] = []
+    look = load_settings()
+    steady, model = look["scroll"] == "steady", None
     try:
-        load_engine().push(bytes(4 * RATE))
-        model = "your engine.py" if OWN_ENGINE.is_file() else "TinyASR"
+        if not steady:
+            model, engine = speech.load(look["speech_model"], HOME)
+            engine.push(bytes(4 * RATE))
     except (OSError, RuntimeError) as e:
         model = None
         todo.append(f"The speech model does not load. {e}")
-    look, mics, there = load_settings(), microphones(), screens()
+    mics, there = microphones(), named_monitors()
     level = None
     try:
-        with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
-            level = round(loudness(bytes(stream.read(RATE)[0])), 2)
-        if not level:
-            todo.append(
-                "The microphone gives no sound at all. Check its mute button, and Windows Settings > Privacy & "
-                "security > Microphone > Let desktop apps access your microphone."
-            )
-    except sd.PortAudioError as e:
-        todo.append(f"No microphone. Connect one, or allow it in Windows Settings > Privacy & security. {e}")
+        if not steady:
+            sd = sound()
+            try:
+                with sd.RawInputStream(RATE, RATE, mics.get(look["mic"]), 1, "float32") as stream:
+                    level = round(loudness(bytes(stream.read(RATE)[0])), 2)
+            except sd.PortAudioError as e:
+                raise ValueError(
+                    f"Connect one, or allow it in Windows Settings > Privacy & security. {e}"
+                ) from e
+            if not level:
+                todo.append(
+                    "The microphone gives no sound at all. Check its mute button, and Windows Settings > Privacy & "
+                    "security > Microphone > Let desktop apps access your microphone."
+                )
+    except ValueError as e:
+        todo.append(f"No microphone. {e}")
     plugged = elgato_plugged_in()
-    if plugged and ELGATO not in there:
+    if ELGATO not in there and look["screen"] in (AUTO, ELGATO):
         todo.append(
-            "The Elgato Prompter is plugged in but is not a screen. In Elgato Camera Hub: Prompter > Content > "
-            "Type > Display. If it is a screen under another name, set `screen` to that name."
-        )
-    elif ELGATO not in there and look["screen"] == AUTO:
-        todo.append(
-            "No Elgato Prompter found, so the text opens in a window. For another screen: "
-            '`cuefollow set "screen=NAME"`, with a name from `screens`.'
+            "The Elgato Prompter is plugged in but is not a screen. In Elgato Studio, select the Prompter and "
+            "switch it to Display mode. In the older Camera Hub: Prompter > Content > Type > Display. If it is a "
+            'screen under another name: `cuefollow set "screen=NAME"`, with that name from `screen.choices`.'
+            if plugged
+            else "No Elgato Prompter found, so the text opens in a window. For another screen: "
+            '`cuefollow set "screen=NAME"`, with a name from `screen.choices`. CueFollow does not recognize a '
+            "Prompter XL by itself yet. Switch it to Display mode in Elgato Studio, then choose the 1920x1080 "
+            "screen that leaves `screen.choices` when you unplug it. Please send us `ids`, read while it is "
+            "plugged in: https://github.com/Today20092/cuefollow/issues"
         )
     return {
         "ok": True,
-        "ready": bool(model and level),
+        "ready": steady or bool(model and level),
         "to_do": todo,
         "version": __version__,
         "model": model,
         "mic": {"now": look["mic"], "level": level, "choices": [DEFAULT_MIC, *mics]},
         "screen": {"now": look["screen"], "choices": [AUTO, *there, WINDOW]},
         "elgato": {"plugged_in": plugged, "screen_ready": ELGATO in there},
+        "ids": {
+            "screens": {name: panel for name, (panel, _) in there.items()},
+            # Made by DisplayLink (17E9), which Prompters use, or by Elgato (0FD9).
+            "usb": sorted(i for i in usb_ids() if i.startswith(("VID_17E9", "VID_0FD9"))),
+        },
         "folder": str(HOME),
     }
 
@@ -1406,8 +1303,10 @@ def parser() -> Parser:
     p.add_argument("target", help="part number, or words copied from the script")
     p = add("back", "Go back to the start of this paragraph or part, or of the one before.", careful=True)
     p.add_argument("unit", choices=["paragraph", "part"], nargs="?", default="paragraph")
-    add("pause", "Stop following the voice.", careful=True)
-    add("resume", "Follow the voice again.")
+    add("pause", "Stop the text, and a countdown.", careful=True)
+    add("resume", "Go on after a pause. A countdown starts over.")
+    p = add("speed", "Steady scrolling: 10 words a minute faster or slower, or your own measured speed.")
+    p.add_argument("to", choices=["faster", "slower", "measured"])
     add("panel", "Open the control page in the browser.")
     p = add("phone", "Control the prompter from a phone on Tailscale: prints the secret link. `off` ends it.")
     p.add_argument("turn", nargs="?", choices=["on", "off"], default="on", help="off also forgets the key")

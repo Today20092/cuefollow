@@ -118,7 +118,7 @@ class Ink:
         key = emoji, round(font.metrics("ascent") * 0.85)
         if key not in self.made:
             both = [picture(*key, said) for said in (False, True)]
-            self.made[key] = (
+            self.made[key] = (  # ty: ignore[invalid-assignment]  # `all(both)`: always two.
                 tuple(tk.PhotoImage(master=self.canvas, data=base64.b64encode(p)) for p in both if p)
                 if all(both)
                 else None

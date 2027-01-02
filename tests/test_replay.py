@@ -9,9 +9,10 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from cuefollow.prompter import Prompter, Tracker
+from cuefollow.prompter import Prompter
 from cuefollow.replay import KEPT, cut, report, script_words, simulate
 from cuefollow.takes import Recorder, read_take
+from cuefollow.tracker import Tracker
 
 # The copy of Prompter.tick in replay.py gives the same places as the real tick, go and pause.
 TEXT: str = (
@@ -26,6 +27,8 @@ with (
     app = mock.MagicMock(paused=False, stale=False, y=0.0, length=1, h=600, w=1024, level=0.0, state="")
     app.inbox, app.calls = queue.Queue(), queue.Queue()
     app.target.return_value = 0.0
+    app.then, app.wait, app.spent, app.pace.fixed = 0.0, 0.0, 0.0, None  # Voice, without a countdown.
+    app.look = {"reading_line": 36, "timer": "hide", "time_left": "hide"}
     app.tracker = Tracker([str(w) for w in TEXT.split()])
     app.take = Recorder(Path(folder), "Fox", TEXT, 0, [])
     heard: list[str] = []

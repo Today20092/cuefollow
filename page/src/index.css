@@ -23,6 +23,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-live: var(--live);
+  --color-attention: var(--attention);
+  --color-title: var(--title);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -51,7 +54,13 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
+  --background: oklch(0.975 0.002 250);
+  --live: oklch(0.52 0.13 155);
+  --attention: oklch(0.5 0.12 62);
+  /* The prompter's own colors for titles, notes and bold, dark enough for paper. */
+  --title: oklch(0.48 0.17 257);
+  --note: oklch(0.51 0.13 52);
+  --strong: oklch(0.47 0.1 95);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -62,10 +71,10 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.52 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.505 0.213 27.518);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -87,6 +96,11 @@
 
 .dark {
   --background: oklch(0.145 0 0);
+  --live: oklch(0.76 0.17 152);
+  --attention: oklch(0.8 0.14 72);
+  --title: #5fa8ff;
+  --note: #ffa94d;
+  --strong: #ffe066;
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
@@ -129,4 +143,34 @@
   html {
     @apply font-sans;
   }
+}
+
+/* The script editor in Live. The same colors as on the prompter. */
+.md-heading {
+  color: var(--title);
+  font-size: 1.375em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.md-bold {
+  color: var(--strong);
+  font-weight: 700;
+}
+.md-italic {
+  font-style: italic;
+}
+.md-note {
+  color: var(--note);
+  font-size: 0.9em;
+  font-style: italic;
+}
+.md-link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.md-sign,
+.md-sign *,
+.md-unsaid {
+  color: var(--muted-foreground);
+  font-weight: 400;
 }

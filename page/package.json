@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "build": "tsrs -b && vite build",
-    "check": "oxfmt --check src page.html vite.config.ts && oxlint --deny-warnings && tsrs -b"
+    "check": "oxfmt --check src test page.html vite.config.ts && oxlint --deny-warnings && tsrs -b && node test/script.ts && node test/drafts.ts"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
     "@fontsource-variable/geist": "^6.0.2",
     "@tailwindcss/vite": "^4",
     "@ui-sdk/core": "0.1.0-beta.26",

@@ -14,17 +14,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - name: Tests
-        shell: bash
-        run: for t in tests/test_*.py; do echo "$t"; uv run "$t" || exit 1; done
+      - run: uv run scripts/check.py
       - name: Install it the way people do, and ask it for its status
         shell: bash
         run: |
           uv tool install .
-          export PATH="$(uv tool dir --bin):$PATH"
+          PATH="$(uv tool dir --bin):$PATH"
           cd "$RUNNER_TEMP"
           cuefollow status
           cuefollow quit
