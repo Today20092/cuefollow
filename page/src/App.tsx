@@ -31,7 +31,7 @@ function elgatoText({ plugged_in, screen_ready }: Status["elgato"]) {
   if (screen_ready) return "Elgato ready"
   return plugged_in
     ? "Elgato plugged in, but not a screen"
-    : "Elgato not plugged in"
+    : "No Elgato Prompter found"
 }
 
 /** What to do when the text is not, or will not be, on the screen the owner chose. */
@@ -40,13 +40,13 @@ function screenHelp({ on, shown_on, elgato, settings }: Status) {
   if (wantsElgato && elgato.plugged_in && !elgato.screen_ready)
     return {
       title: "Windows does not see the Elgato as a screen yet",
-      text: "Open Elgato Camera Hub and set Prompter > Content > Type to Display.",
+      text: "In Elgato Studio, select the Prompter and switch it to Display mode. In the older Camera Hub, set Prompter > Content > Type to Display.",
     }
   if (on && shown_on === "Window" && settings.screen !== "Window")
     return {
       title: "The text is in a window on your main screen",
       text: wantsElgato
-        ? "Plug in the Elgato Prompter and the text moves there, or choose another screen."
+        ? "Plug in the Elgato Prompter and the text moves there, or choose another screen. A Prompter XL is not recognized by itself yet: choose its 1920x1080 screen."
         : `${settings.screen} is not connected. Connect it, or choose another screen.`,
     }
 }
@@ -307,8 +307,8 @@ export function App() {
       {help && (
         <Alert>
           <AlertTitle>{help.title}</AlertTitle>
-          <AlertDescription className="flex flex-col items-start gap-2">
-            {help.text}
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span className="flex-1 basis-64">{help.text}</span>
             <Button
               size="sm"
               className="text-foreground"

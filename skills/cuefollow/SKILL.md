@@ -16,11 +16,13 @@ description: >-
 
 1. Run `uv --version` and `git --version`. For a missing one: `winget install --id astral-sh.uv -e` or `winget install --id Git.Git -e`, then open a new shell.
 2. `uv tool install git+https://github.com/Today20092/cuefollow`. It brings its own Python. If `cuefollow` is not found afterwards, run `uv tool update-shell` and open a new shell.
-3. `cuefollow doctor`. It listens to the microphone for one second and keeps nothing. Work through `to_do`, and run it again after each fix. Steps in Windows Settings or Elgato Camera Hub are the user's: give them the exact path from `to_do`.
+3. `cuefollow doctor`. It listens to the microphone for one second and keeps nothing. Work through `to_do`, and run it again after each fix. Steps in Windows Settings, Elgato Studio or the older Camera Hub are the user's: give them the words of `to_do`, and do not invent menu names.
 4. `cuefollow shortcut` puts an icon on the desktop.
 5. `cuefollow on Welcome`, and ask the user to read the first lines out loud. Setup is done when `cuefollow status` shows `word` above 0 and `problem: null`.
 
 If the user has no Elgato Prompter, ask which screen to use and set it: `cuefollow set "screen=NAME"`, with a name from doctor's `screen.choices`. `Window` is an ordinary window.
+
+A Prompter XL is not recognized by itself yet. Once it is in Display mode, run `cuefollow doctor` with it plugged in and again unplugged: the name that leaves `screen.choices` is the XL. Plug it in again, set that name, and ask the user to send the `ids` of the plugged-in run to https://github.com/Today20092/cuefollow/issues.
 
 ## The user may be recording
 
