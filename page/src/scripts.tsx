@@ -30,6 +30,13 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
@@ -41,11 +48,15 @@ const say = (e: unknown) =>
 /** One script. It saves by itself a moment after you stop typing. */
 function Editor({
   info,
+  current,
+  isNew,
   onRenamed,
   onDeleted,
   act,
 }: {
   info: ScriptInfo
+  current: string | null
+  isNew: boolean
   onRenamed: (name: string) => void
   onDeleted: () => void
   act: Act
@@ -106,9 +117,13 @@ function Editor({
   }, [info.version, load])
 
   useEffect(() => {
-    if (state !== "typing") return
-    const timer = setTimeout(() => void save(), 700)
-    return () => clearTimeout(timer)
+    if (state !== "typing" && state !== "failed") return
+    // An interval, because a second failure does not change the state.
+    const timer = setInterval(
+      () => void save(),
+      state === "typing" ? 700 : 3000
+    )
+    return () => clearInterval(timer)
   }, [state, text, save])
 
   // Leaving the editor or the page keeps the last words.
@@ -141,6 +156,8 @@ function Editor({
           <FieldLabel htmlFor="name">Name</FieldLabel>
           <Input
             id="name"
+            autoFocus={isNew}
+            onFocus={(e) => isNew && e.target.select()}
             value={name}
             onChange={(e) => setName(e.target.value)}
             onBlur={() => void rename()}
@@ -150,14 +167,17 @@ function Editor({
             }}
           />
         </Field>
-        <Button
-          variant={info.on_prompter ? "outline" : "default"}
-          onClick={() =>
-            void save().then(() => act("on", { script: info.name }))
-          }
-        >
-          Show on prompter
-        </Button>
+        {/* The script already on the prompter has Turn on and Turn off above. */}
+        {info.name !== current && (
+          <Button
+            variant={current ? "outline" : "default"}
+            onClick={() =>
+              void save().then(() => act("on", { script: info.name }))
+            }
+          >
+            Show on prompter
+          </Button>
+        )}
         <AlertDialog>
           <AlertDialogTrigger
             render={
@@ -222,7 +242,7 @@ function Editor({
                 saved: "Saved",
                 typing: "Saving…",
                 conflict: "Not saved",
-                failed: "Not saved. Keep typing to try again.",
+                failed: "Not saved. Trying again…",
               }[state]
             }
           </span>
@@ -256,9 +276,11 @@ export function Scripts({
   current: string | null
   act: Act
 }) {
-  const [list, setList] = useState<ScriptInfo[]>([])
+  const [list, setList] = useState<ScriptInfo[]>()
   const [folder, setFolder] = useState("")
   const [chosen, setChosen] = useState<string>()
+  const [added, setAdded] = useState<string>()
+  const openRow = useRef<HTMLLIElement>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -282,21 +304,34 @@ export function Scripts({
   }, [refresh])
 
   const open =
-    list.find((s) => s.name === chosen) ??
-    list.find((s) => s.name === current) ??
-    list[0]
+    list?.find((s) => s.name === chosen) ??
+    list?.find((s) => s.name === current) ??
+    list?.[0]
+
+  // Scroll the list only, never the page.
+  const openName = open?.name
+  useEffect(() => {
+    const row = openRow.current
+    const box = row?.parentElement
+    if (!row || !box) return
+    const top = row.offsetTop - box.offsetTop
+    if (top < box.scrollTop) box.scrollTop = top
+    else if (top + row.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = top + row.offsetHeight - box.clientHeight
+  }, [openName])
 
   const add = async () => {
     let name = "New script"
     for (
       let n = 2;
-      list.some((s) => s.name.toLowerCase() === name.toLowerCase());
+      list?.some((s) => s.name.toLowerCase() === name.toLowerCase());
       n++
     )
       name = `New script ${n}`
     try {
       await run("save", { name, text: "## Part 1\n\n" })
       await refresh()
+      setAdded(name)
       setChosen(name)
     } catch (e) {
       say(e)
@@ -318,9 +353,9 @@ export function Scripts({
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        <ul className="flex flex-col gap-1">
-          {list.map((s) => (
-            <li key={s.name}>
+        <ul className="-m-1 flex max-h-64 flex-col gap-1 overflow-y-auto p-1 empty:hidden">
+          {list?.map((s) => (
+            <li key={s.name} ref={s === open ? openRow : undefined}>
               <Button
                 variant={s === open ? "secondary" : "ghost"}
                 className="h-auto w-full justify-start gap-3 py-2"
@@ -340,6 +375,8 @@ export function Scripts({
           <Editor
             key={open.name}
             info={open}
+            current={current}
+            isNew={open.name === added}
             act={act}
             onRenamed={(name) => {
               setChosen(name)
@@ -351,9 +388,22 @@ export function Scripts({
             }}
           />
         ) : (
-          <p className="text-muted-foreground">
-            No scripts yet. Press New script to write one.
-          </p>
+          list && (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>No scripts yet</EmptyTitle>
+                <EmptyDescription>
+                  Write one here or paste your own words. It saves by itself.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button onClick={() => void add()}>
+                  <PlusIcon data-icon="inline-start" />
+                  Write your first script
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )
         )}
       </CardContent>
     </Card>

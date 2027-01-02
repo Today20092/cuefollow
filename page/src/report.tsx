@@ -85,7 +85,11 @@ export function LastTake({ on }: { on: boolean }) {
           {answer(report)}
         </p>
         {report.lines.length > 0 && (
-          <ul className="flex max-h-96 flex-col gap-4 overflow-y-auto">
+          <ul
+            tabIndex={0}
+            aria-label="Lines in the last take"
+            className="flex max-h-96 flex-col gap-4 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
             {report.lines.map((line) => (
               <li key={line.sentence} className="flex flex-col gap-1 text-sm">
                 <div className="flex flex-wrap gap-2">

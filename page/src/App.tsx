@@ -21,6 +21,26 @@ function elgatoText({ plugged_in, screen_ready }: Status["elgato"]) {
     : "Elgato not plugged in"
 }
 
+/** What to do when the text is not, or will not be, on the screen the owner chose. */
+function screenHelp({ on, shown_on, elgato, settings }: Status) {
+  const wantsElgato = ["Automatic", "Elgato Prompter"].includes(settings.screen)
+  if (wantsElgato && elgato.plugged_in && !elgato.screen_ready)
+    return {
+      title: "Windows does not see the Elgato as a screen yet",
+      text: "Open Elgato Camera Hub and set Prompter > Content > Type to Display.",
+    }
+  if (on && shown_on === "Window" && settings.screen !== "Window")
+    return {
+      title: "The text is in a window on your main screen",
+      text: wantsElgato
+        ? "Plug in the Elgato Prompter and the text moves there, or choose another screen."
+        : `${settings.screen} is not connected. Connect it, or choose another screen.`,
+    }
+}
+
+/** Goes to a setting further down the page. */
+const goTo = (id: string) => document.getElementById(id)?.focus()
+
 export function App() {
   const [status, setStatus] = useState<Status>()
   const [stopped, setStopped] = useState("")
@@ -57,28 +77,28 @@ export function App() {
       </main>
     )
 
+  const help = stopped ? undefined : screenHelp(status)
+  const deaf =
+    !stopped && status.on && status.problem && status.problem !== "Loading…"
+
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="mr-auto text-xl font-semibold">CueFollow</h1>
-        <Badge
-          variant={status.elgato.screen_ready ? "secondary" : "destructive"}
-        >
-          {elgatoText(status.elgato)}
-        </Badge>
+        {!stopped && (
+          <Badge variant={status.elgato.screen_ready ? "secondary" : "outline"}>
+            {elgatoText(status.elgato)}
+          </Badge>
+        )}
         <UsePhone />
       </header>
 
       {stopped && (
         <Alert variant="destructive">
           <AlertTitle>The prompter stopped</AlertTitle>
-          <AlertDescription>{stopped}</AlertDescription>
-        </Alert>
-      )}
-      {status.on && status.problem && status.problem !== "Loading…" && (
-        <Alert variant="destructive">
-          <AlertTitle>It cannot hear you</AlertTitle>
-          <AlertDescription>{status.problem}</AlertDescription>
+          <AlertDescription>
+            {stopped} This page connects again by itself.
+          </AlertDescription>
         </Alert>
       )}
 
@@ -88,29 +108,37 @@ export function App() {
             <Button
               size="lg"
               variant={status.on ? "outline" : "default"}
-              disabled={!status.script}
+              disabled={!status.script || !!stopped}
               onClick={() => void act(status.on ? "off" : "on")}
             >
               <PowerIcon data-icon="inline-start" />
               {status.on ? "Turn off" : "Turn on"}
             </Button>
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">
-                {status.script ?? "Choose a script below"}
+              <p className="truncate text-base font-medium">
+                {status.script ?? "No script chosen"}
               </p>
-              <p className="truncate text-sm text-muted-foreground">
-                {status.on
-                  ? status.paused
-                    ? "Paused"
-                    : status.problem === "Loading…"
-                      ? "Getting ready…"
-                      : `Next: ${status.next_words || "the end"}`
-                  : "Off. The microphone is off too."}
+              <p className="text-muted-foreground">
+                {stopped
+                  ? "Not connected"
+                  : status.on
+                    ? status.paused
+                      ? "Paused. Press Continue to follow your voice again."
+                      : status.problem === "Loading…"
+                        ? "Getting ready…"
+                        : `On: ${status.shown_on === "Window" ? "in a window" : status.shown_on}`
+                    : status.script
+                      ? "Off. The microphone is off too."
+                      : "Open a script below and press Show on prompter."}
               </p>
             </div>
           </div>
-          {status.on && (
+          {status.on && !stopped && (
             <>
+              <p className="line-clamp-2 min-h-14 text-xl leading-7 sm:min-h-7">
+                <span className="text-muted-foreground">Next: </span>
+                {status.next_words || "the end"}
+              </p>
               <div className="flex flex-col gap-2">
                 <div className="flex justify-between gap-4 text-sm">
                   <span className="truncate">
@@ -118,9 +146,12 @@ export function App() {
                       ? `${status.part.title} (part ${status.part.number} of ${status.part.of})`
                       : "Progress"}
                   </span>
-                  <span className="tabular-nums">
-                    {status.word} of {status.words} words
-                    {status.left_words && ` · ${status.left_words}`}
+                  <span className="shrink-0 tabular-nums">
+                    <span className={status.left_words && "max-sm:hidden"}>
+                      {status.word} of {status.words} words
+                      {status.left_words && " · "}
+                    </span>
+                    {status.left_words}
                   </span>
                 </div>
                 <Progress
@@ -166,7 +197,41 @@ export function App() {
                   />
                 </div>
               </div>
+              {deaf && (
+                <Alert variant="destructive">
+                  <AlertTitle>It cannot hear you</AlertTitle>
+                  <AlertDescription className="flex flex-col items-start gap-2">
+                    {status.problem}
+                    {status.problem?.startsWith("No microphone") && (
+                      <Button
+                        size="sm"
+                        className="text-foreground"
+                        variant="outline"
+                        onClick={() => goTo("mic")}
+                      >
+                        Choose a microphone
+                      </Button>
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
             </>
+          )}
+          {help && (
+            <Alert>
+              <AlertTitle>{help.title}</AlertTitle>
+              <AlertDescription className="flex flex-col items-start gap-2">
+                {help.text}
+                <Button
+                  size="sm"
+                  className="text-foreground"
+                  variant="outline"
+                  onClick={() => goTo("screen")}
+                >
+                  Choose a screen
+                </Button>
+              </AlertDescription>
+            </Alert>
           )}
         </CardContent>
       </Card>

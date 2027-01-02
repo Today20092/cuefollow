@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { run, type Look, type Rule } from "@/api"
 import { Button } from "@/components/ui/button"
@@ -72,11 +72,14 @@ function Amount({
 
 export function LookCard({ look, act }: { look: Look; act: Act }) {
   const [rules, setRules] = useState<Rules>()
-  useEffect(() => {
-    void run<{ settings: Rules }>("settings").then((answer) =>
-      setRules(answer.settings)
+  // Also each time a list opens: a microphone or screen can be plugged in later.
+  const refresh = useCallback(() => {
+    run<{ settings: Rules }>("settings").then(
+      (answer) => setRules(answer.settings),
+      () => {} // The page already shows when the program has stopped.
     )
   }, [])
+  useEffect(refresh, [refresh])
   if (!rules) return null
 
   const set = (values: Partial<Look>) => void act("set", { values })
@@ -84,132 +87,147 @@ export function LookCard({ look, act }: { look: Look; act: Act }) {
     act("set", {
       values: Object.fromEntries(
         Object.entries(rules)
-          .filter(([name]) => name !== "mic")
+          .filter(([name]) => name !== "mic" && name !== "screen")
           .map(([name, rule]) => [name, rule.default])
       ),
     })
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Look</h2>
-        </CardTitle>
-        <CardAction>
-          <Button variant="ghost" size="sm" onClick={() => void reset()}>
-            Reset
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          {numbers.map((name) => (
-            <Amount
-              key={name}
-              rule={rules[name]}
-              value={look[name]}
-              onSet={(n) => set({ [name]: n })}
-            />
-          ))}
-          <Field>
-            <FieldLabel htmlFor="font">Font</FieldLabel>
-            <Combobox
-              value={look.font}
-              onValueChange={(font) => font && set({ font })}
-            >
-              <ComboboxInput id="font" />
-              <ComboboxContent>
-                <ComboboxEmpty>No font has that name.</ComboboxEmpty>
-                <ComboboxList>
-                  {rules.font.choices?.map((font) => (
-                    <ComboboxItem key={font} value={font} label={font}>
-                      <span style={{ fontFamily: `"${font}", sans-serif` }}>
-                        {font}
-                      </span>
-                    </ComboboxItem>
-                  ))}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </Field>
-          <Field>
-            <FieldLabel id="align">Align</FieldLabel>
-            <ToggleGroup
-              aria-labelledby="align"
-              variant="outline"
-              value={[look.align]}
-              onValueChange={(next) => next[0] && set({ align: next[0] })}
-            >
-              <ToggleGroupItem value="left">Left</ToggleGroupItem>
-              <ToggleGroupItem value="center">Center</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-          <Field>
-            <FieldLabel id="time-left">Time left on the prompter</FieldLabel>
-            <ToggleGroup
-              aria-labelledby="time-left"
-              variant="outline"
-              value={[look.time_left]}
-              onValueChange={(next) => next[0] && set({ time_left: next[0] })}
-            >
-              <ToggleGroupItem value="show">Show</ToggleGroupItem>
-              <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-          <Field>
-            <FieldLabel id="notes">{rules.notes.label}</FieldLabel>
-            <ToggleGroup
-              aria-labelledby="notes"
-              variant="outline"
-              value={[look.notes]}
-              onValueChange={(next) => next[0] && set({ notes: next[0] })}
-            >
-              <ToggleGroupItem value="show">Show</ToggleGroupItem>
-              <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="screen">Screen</FieldLabel>
-            <Select
-              value={look.screen}
-              onValueChange={(screen) => screen && set({ screen })}
-            >
-              <SelectTrigger id="screen" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {rules.screen.choices?.map((screen) => (
-                    <SelectItem key={screen} value={screen}>
-                      {screen}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="mic">Microphone</FieldLabel>
-            <Select
-              value={look.mic}
-              onValueChange={(mic) => mic && set({ mic })}
-            >
-              <SelectTrigger id="mic" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {rules.mic.choices?.map((mic) => (
-                    <SelectItem key={mic} value={mic}>
-                      {mic}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Screen and microphone</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="screen">Screen</FieldLabel>
+              <Select
+                onOpenChange={(open) => open && refresh()}
+                value={look.screen}
+                onValueChange={(screen) => screen && set({ screen })}
+              >
+                <SelectTrigger id="screen" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {rules.screen.choices?.map((screen) => (
+                      <SelectItem key={screen} value={screen}>
+                        {screen}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="mic">Microphone</FieldLabel>
+              <Select
+                onOpenChange={(open) => open && refresh()}
+                value={look.mic}
+                onValueChange={(mic) => mic && set({ mic })}
+              >
+                <SelectTrigger id="mic" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {rules.mic.choices?.map((mic) => (
+                      <SelectItem key={mic} value={mic}>
+                        {mic}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Look</h2>
+          </CardTitle>
+          <CardAction>
+            <Button variant="ghost" size="sm" onClick={() => void reset()}>
+              Reset
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            {numbers.map((name) => (
+              <Amount
+                key={name}
+                rule={rules[name]}
+                value={look[name]}
+                onSet={(n) => set({ [name]: n })}
+              />
+            ))}
+            <Field>
+              <FieldLabel htmlFor="font">Font</FieldLabel>
+              <Combobox
+                value={look.font}
+                onValueChange={(font) => font && set({ font })}
+              >
+                <ComboboxInput id="font" />
+                <ComboboxContent>
+                  <ComboboxEmpty>No font has that name.</ComboboxEmpty>
+                  <ComboboxList>
+                    {rules.font.choices?.map((font) => (
+                      <ComboboxItem key={font} value={font} label={font}>
+                        <span style={{ fontFamily: `"${font}", sans-serif` }}>
+                          {font}
+                        </span>
+                      </ComboboxItem>
+                    ))}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+            </Field>
+            <Field>
+              <FieldLabel id="align">Align</FieldLabel>
+              <ToggleGroup
+                aria-labelledby="align"
+                variant="outline"
+                value={[look.align]}
+                onValueChange={(next) => next[0] && set({ align: next[0] })}
+              >
+                <ToggleGroupItem value="left">Left</ToggleGroupItem>
+                <ToggleGroupItem value="center">Center</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+            <Field>
+              <FieldLabel id="time-left">Time left on the prompter</FieldLabel>
+              <ToggleGroup
+                aria-labelledby="time-left"
+                variant="outline"
+                value={[look.time_left]}
+                onValueChange={(next) => next[0] && set({ time_left: next[0] })}
+              >
+                <ToggleGroupItem value="show">Show</ToggleGroupItem>
+                <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+            <Field>
+              <FieldLabel id="notes">{rules.notes.label}</FieldLabel>
+              <ToggleGroup
+                aria-labelledby="notes"
+                variant="outline"
+                value={[look.notes]}
+                onValueChange={(next) => next[0] && set({ notes: next[0] })}
+              >
+                <ToggleGroupItem value="show">Show</ToggleGroupItem>
+                <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+    </div>
   )
 }

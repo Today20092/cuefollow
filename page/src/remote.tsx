@@ -94,6 +94,7 @@ export function Remote() {
 
   const off = !status?.on
   const still = off || !!trouble
+  const deaf = status?.on && status.problem && status.problem !== "Loading…"
   const move = (label: string, unit: string, by: number) => (
     <Button
       variant="outline"
@@ -108,28 +109,6 @@ export function Remote() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 p-4">
       <h1 className="sr-only">Prompter remote</h1>
-      {trouble ? (
-        <Alert variant="destructive">
-          <AlertTitle>
-            {trouble === "key" ? "This link does not work" : "Connection lost"}
-          </AlertTitle>
-          <AlertDescription>
-            {trouble === "key"
-              ? "Get a new link on the computer."
-              : "Trying again. If you turned the phone link off, get a new one on the computer."}
-          </AlertDescription>
-        </Alert>
-      ) : (
-        status?.on &&
-        status.problem &&
-        status.problem !== "Loading…" && (
-          <Alert variant="destructive">
-            <AlertTitle>It cannot hear you</AlertTitle>
-            <AlertDescription>{status.problem}</AlertDescription>
-          </Alert>
-        )
-      )}
-
       <section className="flex flex-col gap-2">
         <p className="truncate text-lg font-semibold">
           {status ? (status.script ?? "No script chosen") : "Connecting…"}
@@ -149,15 +128,40 @@ export function Remote() {
           aria-label="Script read"
           value={status?.words ? (100 * status.word) / status.words : 0}
         />
-        <p className="line-clamp-2 h-14 text-xl leading-7">
-          {!status
-            ? ""
-            : off
-              ? "The prompter is off."
-              : status.problem === "Loading…"
-                ? "Getting ready…"
-                : status.next_words || "The end"}
-        </p>
+        {/* Trouble takes the place of the words, so no button moves under a thumb. */}
+        <div className="min-h-24">
+          {trouble ? (
+            <Alert variant="destructive">
+              <AlertTitle>
+                {trouble === "key"
+                  ? "This link does not work"
+                  : "Connection lost"}
+              </AlertTitle>
+              <AlertDescription>
+                {trouble === "key"
+                  ? "Get a new link on the computer."
+                  : "Trying again. If you turned the phone link off, get a new one on the computer."}
+              </AlertDescription>
+            </Alert>
+          ) : deaf ? (
+            <Alert variant="destructive">
+              <AlertTitle>It cannot hear you</AlertTitle>
+              <AlertDescription>{status.problem}</AlertDescription>
+            </Alert>
+          ) : (
+            <p className="line-clamp-3 text-xl leading-7">
+              {!status
+                ? ""
+                : off
+                  ? status.script
+                    ? "The prompter is off."
+                    : "Choose a script on the computer first."
+                  : status.problem === "Loading…"
+                    ? "Getting ready…"
+                    : status.next_words || "The end"}
+            </p>
+          )}
+        </div>
       </section>
 
       <Button
