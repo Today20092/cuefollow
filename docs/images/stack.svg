@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1112" role="img" aria-labelledby="stack-title stack-desc">
+  <title id="stack-title">The pieces of CueFollow</title>
+  <desc id="stack-desc">Your voice goes to the microphone, becomes words, finds your place in the script and moves the text on the prompter screen. A control page, a command and a phone control it. Your files stay on the PC.</desc>
+  <!-- Edit this file by hand. Columns are centered on x = 150, 360 and 570. Each picture is drawn around 0,0 and moved into place.
+       One meaning per color: green = your voice's path, blue = controls, orange = files. -->
+  <style>
+    text { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Noto Sans", "Liberation Sans", Arial, sans-serif; fill: #fff; text-anchor: middle }
+    .name { font-size: 27px; font-weight: 600 }
+    .tech { font-size: 22px; fill: #b4b4b4 }
+    .line { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+    .voice { stroke: #35c46a } .control { stroke: #5fa8ff } .files { stroke: #ffa94d }
+    .tip { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round }
+    .art { fill: #1c1c1c; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+
+  <rect x="1" y="1" width="718" height="1110" rx="20" fill="#0a0a0a" stroke="#3a3a3a" stroke-width="2"/>
+  <rect x="24" y="212" width="672" height="876" rx="18" fill="#141414" stroke="#6e6e6e" stroke-width="2"/>
+  <rect x="44" y="260" width="632" height="612" rx="14" fill="#202020" stroke="#6e6e6e" stroke-width="2"/>
+  <text class="tech" x="360" y="244">Your Windows PC</text>
+  <text class="tech" x="360" y="292">One Python program</text>
+
+  <!-- You speak -->
+  <g transform="translate(150 80)">
+    <circle class="art" cx="-8" cy="-20" r="20"/>
+    <path class="art" d="M-48 40 C-48 14 -30 8 -8 8 C14 8 32 14 32 40 Z"/>
+    <path class="line voice" d="M26 -30 Q34 -20 26 -10 M40 -40 Q55 -20 40 0"/>
+  </g>
+  <text class="name" x="150" y="156">You speak</text>
+
+  <!-- What the colors mean -->
+  <g transform="translate(276 66)">
+    <path class="line voice" d="M0 0 H32"/><path class="line control" d="M0 36 H32"/><path class="line files" d="M0 72 H32"/>
+    <text class="tech" style="text-anchor: start" x="46" y="8">Your voice</text><text class="tech" style="text-anchor: start" x="46" y="44">Controls</text><text class="tech" style="text-anchor: start" x="46" y="80">Files</text>
+  </g>
+
+  <!-- Phone -->
+  <g transform="translate(570 80)">
+    <rect class="art" x="-25" y="-44" width="50" height="86" rx="9"/>
+    <path d="M-7 -22 L-7 6 M7 -22 L7 6" class="line control" style="stroke-width: 7"/>
+    <path class="line" stroke="#fff" d="M-6 28 H6"/>
+  </g>
+  <text class="name" x="570" y="156">Phone remote</text>
+  <text class="tech" x="570" y="186">Tailscale</text>
+
+  <!-- Microphone -->
+  <g transform="translate(150 366)">
+    <rect class="art" x="-18" y="-46" width="36" height="58" rx="18"/>
+    <path class="line" stroke="#fff" d="M-32 -10 V-4 A32 32 0 0 0 32 -4 V-10 M0 28 V44 M-18 44 H18"/>
+    <path class="line voice" d="M-7 -26 H7 M-7 -14 H7"/>
+  </g>
+  <text class="name" x="150" y="448">Microphone</text>
+  <text class="tech" x="150" y="478">sounddevice</text>
+
+  <!-- Words -->
+  <g transform="translate(360 366)">
+    <path class="art" d="M-44 -40 H44 A12 12 0 0 1 56 -28 V12 A12 12 0 0 1 44 24 H-8 L-28 42 V24 H-44 A12 12 0 0 1 -56 12 V-28 A12 12 0 0 1 -44 -40 Z"/>
+    <text class="name" y="2">“Hello”</text>
+  </g>
+  <text class="name" x="360" y="448">Words</text>
+  <text class="tech" x="360" y="478">TinyASR</text>
+
+  <!-- Your place -->
+  <g transform="translate(570 366)">
+    <rect class="art" x="-36" y="-46" width="72" height="90" rx="8"/>
+    <path class="line" stroke="#8c8c8c" d="M-20 -26 H20 M-20 -10 H12 M-20 26 H14"/>
+    <path class="line voice" style="stroke-width: 12" d="M-16 8 H16"/>
+  </g>
+  <text class="name" x="570" y="448">Your place</text>
+  <text class="tech" x="570" y="478">our own code</text>
+
+  <!-- Prompter screen -->
+  <g transform="translate(360 656)">
+    <rect x="-256" y="-128" width="512" height="244" rx="16" fill="#3a3a3a" stroke="#fff" stroke-width="4"/>
+    <rect x="-240" y="-112" width="480" height="212" rx="4" fill="#000"/>
+    <g font-size="45" font-weight="600">
+      <text style="text-anchor: start; fill: #7a7a7a" x="-212" y="-50">Read out loud</text>
+      <text style="text-anchor: start" x="-212" y="10">and the text</text>
+      <text style="text-anchor: start" x="-212" y="70">keeps up.</text>
+    </g>
+    <rect x="-240" y="92" width="190" height="8" fill="#35c46a"/>
+  </g>
+  <text class="name" x="360" y="814">Prompter screen</text>
+  <text class="tech" x="360" y="844">Tkinter, Pillow</text>
+
+  <!-- Control page -->
+  <g transform="translate(150 964)">
+    <rect class="art" x="-54" y="-38" width="108" height="76" rx="9"/>
+    <path class="line" stroke="#fff" d="M-54 -18 H54 M-42 -28 h.1 M-30 -28 h.1 M-18 -28 h.1"/>
+    <rect x="-40" y="-6" width="48" height="32" rx="3" fill="#000" stroke="#8c8c8c" stroke-width="2"/>
+    <rect x="18" y="-6" width="24" height="13" rx="4" fill="#5fa8ff"/>
+    <path class="line" stroke="#8c8c8c" d="M20 20 H40"/>
+  </g>
+  <text class="name" x="150" y="1036">Control page</text>
+  <text class="tech" x="150" y="1066">React</text>
+
+  <!-- Command -->
+  <g transform="translate(360 964)">
+    <rect class="art" x="-54" y="-38" width="108" height="76" rx="9"/>
+    <path class="line control" style="stroke-width: 6" d="M-34 -16 L-18 0 L-34 16"/>
+    <path class="line" stroke="#fff" style="stroke-width: 6" d="M-6 18 H24"/>
+  </g>
+  <text class="name" x="360" y="1036">Command</text>
+  <text class="tech" x="360" y="1066">for AI agents too</text>
+
+  <!-- Files -->
+  <g transform="translate(570 964)">
+    <path class="art" d="M-52 28 V-28 A8 8 0 0 1 -44 -36 H-18 L-6 -22 H44 A8 8 0 0 1 52 -14 V28 A8 8 0 0 1 44 36 H-44 A8 8 0 0 1 -52 28 Z"/>
+    <path class="line files" d="M-32 0 H32 M-32 16 H12"/>
+  </g>
+  <text class="name" x="570" y="1036">Your folder</text>
+  <text class="tech" x="570" y="1066">Markdown, JSON</text>
+
+  <!-- Arrows -->
+  <path class="line voice" d="M150 172 V304 M218 366 H286 M430 366 H512 M570 490 V518"/>
+  <path class="tip voice" d="M141 297 L150 306 L159 297 M280 357 L289 366 L280 375 M506 357 L515 366 L506 375 M561 511 L570 520 L579 511"/>
+  <path class="line control" stroke-dasharray="1 10" d="M570 200 V254"/>
+  <path class="tip control" d="M561 247 L570 256 L579 247"/>
+  <path class="line control" d="M150 914 V878 M360 914 V878"/>
+  <path class="tip control" d="M141 885 L150 876 L159 885 M351 885 L360 876 L369 885"/>
+  <path class="line files" d="M570 912 V878"/>
+  <path class="tip files" d="M561 885 L570 876 L579 885 M561 907 L570 916 L579 907"/>
+</svg>
