@@ -37,6 +37,11 @@ export type Rule = {
   unit?: string
   choices?: string[]
 }
+export type Rules = Record<keyof Look, Rule>
+export type Act = (
+  command: string,
+  given?: Record<string, unknown>
+) => Promise<boolean>
 export type ScriptInfo = {
   name: string
   words: number

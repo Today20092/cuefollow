@@ -17,7 +17,7 @@ export function Shortcuts({ list }: { list: Status["shortcuts"] }) {
   return (
     <>
       <Dialog>
-        <DialogTrigger render={<Button variant="ghost" />}>
+        <DialogTrigger render={<Button variant="ghost" className="h-10" />}>
           <KeyboardIcon data-icon="inline-start" />
           Shortcuts
         </DialogTrigger>

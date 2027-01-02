@@ -1,0 +1,277 @@
+import { PauseIcon, PlayIcon, PowerIcon } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+
+import type { Act, Status } from "@/api"
+import type { Report } from "@/report"
+import { Screen } from "@/screen"
+import { parse, spoken } from "@/script"
+import { Shortcuts } from "@/shortcuts"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
+
+export type Voice = "off" | "loading" | "deaf" | "paused" | "following" | "lost"
+
+const voices: Record<Voice, [string, string]> = {
+  off: ["Off. The microphone is off too.", "bg-muted-foreground"],
+  loading: ["Getting ready…", "bg-muted-foreground"],
+  deaf: ["It cannot hear you", "bg-destructive"],
+  paused: [
+    "Paused. Press Continue to follow your voice again.",
+    "bg-attention",
+  ],
+  following: ["Following your voice", "bg-live"],
+  lost: ["Waiting for the next words of the script", "bg-attention"],
+}
+
+/** The take itself: what the prompter shows, whether it follows, and the ways back after a slip. */
+export function Read({
+  status,
+  text,
+  voice,
+  live,
+  report,
+  trouble,
+  act,
+  readFrom,
+}: {
+  status: Status
+  text?: string
+  voice: Voice
+  /** The program answers. */
+  live: boolean
+  report?: Report
+  trouble: ReactNode
+  act: Act
+  readFrom: (script: string, line: string) => void
+}) {
+  const script = useMemo(() => parse(text ?? ""), [text])
+  const words = useMemo(() => spoken(script), [script])
+  const parts = script.filter((p) => p.kind === "heading")
+  const [sure, setSure] = useState(false)
+
+  // The program has no text in memory before the first start; then it begins at the top.
+  const known = status.words > 0
+  const same =
+    !known ||
+    (words.length === status.words &&
+      words.slice(status.word, status.word + 8).join(" ") === status.next_words)
+  const still = !live || !status.on
+  const [says, dot] = voices[voice]
+  const again =
+    report?.script === status.script ? report.lines.filter((l) => l.again) : []
+
+  if (!status.script)
+    return (
+      <p className="rounded-xl border bg-card p-10 text-center text-muted-foreground">
+        No script chosen. Open one under Script and press Turn on.
+      </p>
+    )
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <section
+        aria-label="Prompter"
+        className="mx-auto flex w-full flex-col gap-3 lg:max-w-[max(34rem,calc((100dvh-var(--above))*1.7))]"
+      >
+        <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="flex items-center gap-2 text-base font-medium">
+            <span
+              aria-hidden="true"
+              className={`size-2.5 shrink-0 rounded-full ${live ? dot : "bg-muted-foreground"}`}
+            />
+            <span role="status">{live ? says : "Not connected"}</span>
+          </p>
+          <div className="flex min-w-40 flex-1 items-center gap-2 text-sm text-muted-foreground">
+            <span className="shrink-0">Mic level</span>
+            <Progress
+              aria-label="Mic level"
+              className="flex-1 [&_[data-slot=progress-track]>*]:bg-live"
+              value={still ? 0 : 100 * status.mic_level}
+            />
+          </div>
+        </div>
+
+        <div className="relative">
+          {same ? (
+            <Screen
+              script={script}
+              at={status.word}
+              look={status.settings}
+              tabIndex={0}
+              role="region"
+              aria-label="What the prompter shows"
+            />
+          ) : (
+            <p className="grid aspect-[1024/600] place-items-center rounded-lg bg-black p-6 text-center text-2xl text-white">
+              {status.next_words || "The end"}
+            </p>
+          )}
+          {/* On the picture, so that no button moves during a take. */}
+          {trouble && (
+            <div className="absolute inset-x-2 bottom-2">{trouble}</div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex justify-between gap-4 text-sm">
+            <span className="truncate">
+              {status.part
+                ? `${status.part.title} (part ${status.part.number} of ${status.part.of})`
+                : status.script}
+            </span>
+            <span className="shrink-0 text-muted-foreground tabular-nums">
+              <span className={status.left_words && "max-sm:hidden"}>
+                {status.word} of {status.words || words.length} words
+                {status.left_words && " · "}
+              </span>
+              {status.left_words}
+            </span>
+          </div>
+          <Progress
+            aria-label="Script read"
+            value={status.words ? (100 * status.word) / status.words : 0}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {status.on ? (
+            <Button
+              className="h-12 min-w-36 text-base"
+              disabled={!live}
+              onClick={() => void act(status.paused ? "resume" : "pause")}
+            >
+              {status.paused ? <PlayIcon /> : <PauseIcon />}
+              {status.paused ? "Continue" : "Pause"}
+            </Button>
+          ) : (
+            <Button
+              className="h-12 min-w-36 text-base"
+              disabled={!live}
+              onClick={() => void act("on")}
+            >
+              <PowerIcon />
+              Turn on
+            </Button>
+          )}
+          {(
+            [
+              ["Back a paragraph", "paragraph", -1],
+              ["Restart part", "part", -1],
+              ["Next part", "part", 1],
+            ] as const
+          ).map(([label, unit, by]) => (
+            <Button
+              key={label}
+              className="h-10"
+              variant="outline"
+              disabled={still}
+              onClick={() => void act("move", { unit, by })}
+            >
+              {label}
+            </Button>
+          ))}
+          <AlertDialog open={sure} onOpenChange={setSure}>
+            <AlertDialogTrigger
+              render={
+                <Button
+                  className="h-10"
+                  variant="outline"
+                  disabled={!live || !status.word}
+                />
+              }
+            >
+              Start over
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Start over from the top?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The prompter goes back to the first word.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Stay here</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setSure(false)
+                    void act("move", { unit: "line", by: -10_000 })
+                  }}
+                >
+                  Start over
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <Shortcuts list={status.shortcuts} />
+        </div>
+      </section>
+
+      <aside className="flex flex-col gap-6 rounded-xl border bg-card p-4">
+        {parts.length > 0 && (
+          <nav aria-labelledby="parts" className="flex flex-col gap-2">
+            <h2 id="parts" className="font-medium">
+              Go to a part
+            </h2>
+            <ol className="-mx-2 flex max-h-72 flex-col overflow-y-auto">
+              {parts.map((p, i) => {
+                const now = status.part?.number === i + 1
+                return (
+                  <li key={i}>
+                    <Button
+                      variant={now ? "secondary" : "ghost"}
+                      className="h-auto w-full justify-start gap-2 px-2 py-2 text-left whitespace-normal focus-visible:ring-inset"
+                      aria-current={now || undefined}
+                      disabled={still}
+                      onClick={() => void act("go", { target: String(i + 1) })}
+                    >
+                      <span className="w-5 shrink-0 text-right text-muted-foreground tabular-nums">
+                        {i + 1}
+                      </span>
+                      {p.tokens.map((t) => t.text).join(" ")}
+                    </Button>
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
+        )}
+        {again.length > 0 && (
+          <nav aria-labelledby="again" className="flex flex-col gap-2">
+            <h2 id="again" className="font-medium">
+              Lines to record again
+            </h2>
+            <ul className="-mx-2 flex max-h-72 flex-col overflow-y-auto">
+              {again.map((l) => (
+                <li key={l.sentence}>
+                  <Button
+                    variant="ghost"
+                    className="h-auto w-full justify-start px-2 py-2 text-left whitespace-normal focus-visible:ring-inset"
+                    disabled={!live}
+                    onClick={() => readFrom(report!.script, l.text)}
+                  >
+                    <span className="line-clamp-2">{l.text}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        {!parts.length && !again.length && (
+          <p className="text-sm text-muted-foreground">
+            Start a line with ## in the script to get parts you can jump to.
+          </p>
+        )}
+      </aside>
+    </div>
+  )
+}

@@ -1,18 +1,31 @@
-import { PauseIcon, PlayIcon, PowerIcon } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { PowerIcon } from "lucide-react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react"
 
-import { Refused, run, type Status } from "@/api"
-import { LookCard } from "@/look"
-import { LastTake } from "@/report"
+import {
+  Refused,
+  run,
+  type Look,
+  type Rules,
+  type ScriptInfo,
+  type ScriptText,
+  type Status,
+} from "@/api"
+import { LookPanel } from "@/look"
 import { UsePhone } from "@/phone"
+import { Read, type Voice } from "@/read"
+import { getReport, LastTake, type Report, type Take } from "@/report"
 import { Scripts } from "@/scripts"
-import { Shortcuts } from "@/shortcuts"
+import { Setup, type Step } from "@/setup"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
 import { Toaster, toast } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 function elgatoText({ plugged_in, screen_ready }: Status["elgato"]) {
   if (screen_ready) return "Elgato ready"
@@ -38,27 +51,57 @@ function screenHelp({ on, shown_on, elgato, settings }: Status) {
     }
 }
 
-/** Goes to a setting further down the page. */
+/** Goes to one of the lists under the title. */
 const goTo = (id: string) => document.getElementById(id)?.focus()
+
+/** What the voice is doing. `still` is the time since the text last moved, in milliseconds. */
+function voiceOf({ on, problem, paused }: Status, still: number): Voice {
+  if (!on) return "off"
+  if (problem === "Loading…") return "loading"
+  if (problem) return "deaf"
+  if (paused) return "paused"
+  return still < 3000 ? "following" : "lost"
+}
+
+type View = "script" | "read" | "take"
 
 export function App() {
   const [status, setStatus] = useState<Status>()
   const [stopped, setStopped] = useState("")
+  const [view, setView] = useState<View>("script")
+  const [rules, setRules] = useState<Rules>()
+  const [list, setList] = useState<ScriptInfo[]>()
+  const [folder, setFolder] = useState("")
+  const [chosen, setChosen] = useState<string>()
+  const [text, setText] = useState<{ of: string; text: string }>()
+  const [report, setReport] = useState<Report>()
+  const [takes, setTakes] = useState<Take[]>([])
+  const [still, setStill] = useState(Infinity)
+  const wasOn = useRef(false)
+  const moved = useRef({ word: -1, at: -Infinity })
 
   const act = useCallback(
     async (command: string, given?: Record<string, unknown>) => {
       try {
-        setStatus(await run(command, given))
+        const now = await run(command, given)
+        if (now.word !== moved.current.word)
+          moved.current = { word: now.word, at: performance.now() }
+        setStill(performance.now() - moved.current.at)
+        // The page follows the take: on shows the prompter, off shows what to record again.
+        if (now.on && !wasOn.current) setView("read")
+        wasOn.current = now.on
+        setStatus(now)
         setStopped("")
+        return true
       } catch (e) {
         if (e instanceof Refused && e.reason === "stopped")
           setStopped(e.message)
         else toast.error(e instanceof Error ? e.message : "That did not work.")
+        return false
       }
     },
     []
   )
-
   useEffect(() => {
     let timer = 0
     const poll = async () => {
@@ -69,6 +112,90 @@ export function App() {
     return () => clearTimeout(timer)
   }, [act])
 
+  // These three fail only when the program has stopped, and the page already shows that.
+  const refresh = useCallback(async () => {
+    try {
+      const answer = await run<{ folder: string; scripts: ScriptInfo[] }>(
+        "scripts"
+      )
+      setList(answer.scripts)
+      setFolder(answer.folder)
+    } catch {
+      // See above.
+    }
+  }, [])
+  useEffect(() => {
+    let timer = 0
+    const poll = async () => {
+      if (!document.hidden) await refresh()
+      timer = window.setTimeout(() => void poll(), 2000)
+    }
+    void poll()
+    return () => clearTimeout(timer)
+  }, [refresh])
+  const readRules = useCallback(() => {
+    run<{ settings: Rules }>("settings").then(
+      (answer) => setRules(answer.settings),
+      () => {}
+    )
+  }, [])
+  const live = !stopped
+  useEffect(() => {
+    if (live) readRules()
+  }, [live, readRules])
+
+  const open =
+    list?.find((s) => s.name === chosen) ??
+    list?.find((s) => s.name === status?.script) ??
+    list?.[0]
+
+  // The text that the prompter draws, or that it would draw: the open script while writing.
+  const drawn = view === "script" ? open?.name : (status?.script ?? undefined)
+  const version = list?.find((s) => s.name === drawn)?.version
+  useEffect(() => {
+    if (!drawn || !version) return
+    let old = false
+    run<ScriptText>("read", { name: drawn }).then(
+      (file) => !old && setText({ of: drawn, text: file.text }),
+      () => {}
+    )
+    return () => {
+      old = true
+    }
+  }, [drawn, version])
+  const shown = text?.of === drawn ? text?.text : undefined
+
+  const on = status?.on
+  const loaded = useRef(false)
+  const newest = useRef<string>(undefined)
+  useEffect(() => {
+    if (on === undefined) return
+    const first = !loaded.current
+    loaded.current = true
+    if (on) return // The newest take is the one being read.
+    run<{ takes: Take[] }>("takes").then(
+      (answer) => setTakes(answer.takes),
+      () => {}
+    )
+    // Refused without a take yet.
+    getReport().then(
+      (found) => {
+        setReport(found)
+        if (!first && found.take !== newest.current) setView("take")
+        newest.current = found.take
+      },
+      () => setReport(undefined)
+    )
+  }, [on])
+
+  const readFrom = (script: string, line: string) => {
+    void act("on", { script }).then((done) => {
+      if (!done) return
+      setView("read")
+      void act("go", { target: line })
+    })
+  }
+
   if (!status)
     return (
       <main className="p-6">
@@ -77,23 +204,74 @@ export function App() {
       </main>
     )
 
-  const help = stopped ? undefined : screenHelp(status)
-  const deaf =
-    !stopped && status.on && status.problem && status.problem !== "Loading…"
-
+  const set = (values: Partial<Look>) => void act("set", { values })
+  const help = live ? screenHelp(status) : undefined
+  const voice = voiceOf(status, still)
+  const deaf = live && voice === "deaf"
   const noMic = status.problem?.startsWith("No microphone")
-  const loading = !stopped && status.on && status.problem === "Loading…"
+  const bad: Step | undefined = deaf
+    ? noMic
+      ? "mic"
+      : "speech_model"
+    : undefined
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-xl font-semibold">CueFollow</h1>
-        {!stopped && (
-          <Badge variant={status.elgato.screen_ready ? "secondary" : "outline"}>
-            {elgatoText(status.elgato)}
-          </Badge>
-        )}
-        <UsePhone />
+    <main
+      // The height of all but the picture, so that Pause stays on screen under a warning.
+      style={
+        { "--above": help || stopped ? "28.5rem" : "22.5rem" } as CSSProperties
+      }
+      className="mx-auto flex max-w-[100rem] flex-col gap-4 p-4 lg:px-6"
+    >
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <h1 className="text-xl font-semibold">CueFollow</h1>
+        <nav aria-label="Views" className="max-sm:order-last max-sm:w-full">
+          <ToggleGroup
+            aria-label="Views"
+            spacing={0}
+            variant="outline"
+            className="bg-card max-sm:w-full"
+            value={[view]}
+            onValueChange={(next) => next[0] && setView(next[0] as View)}
+          >
+            {(
+              [
+                ["script", "Script"],
+                ["read", "Read"],
+                ["take", "Last take"],
+              ] as const
+            ).map(([name, label]) => (
+              <ToggleGroupItem
+                key={name}
+                value={name}
+                className="h-10 px-4! aria-pressed:bg-primary aria-pressed:text-primary-foreground max-sm:flex-1"
+              >
+                {label}
+                {name === "take" && !!report?.again && (
+                  <span
+                    className="tabular-nums"
+                    aria-label={`${report.again} to record again`}
+                  >
+                    ({report.again})
+                  </span>
+                )}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          {status.on && (
+            <Button
+              variant="destructive"
+              disabled={!live}
+              onClick={() => void act("off")}
+            >
+              <PowerIcon data-icon="inline-start" />
+              Turn off
+            </Button>
+          )}
+          <UsePhone />
+        </div>
       </header>
 
       {stopped && (
@@ -105,148 +283,110 @@ export function App() {
         </Alert>
       )}
 
-      <Card>
-        <CardContent className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-center gap-4">
-            <Button
-              size="lg"
-              variant={status.on ? "outline" : "default"}
-              disabled={!status.script || !!stopped}
-              onClick={() => void act(status.on ? "off" : "on")}
-            >
-              <PowerIcon data-icon="inline-start" />
-              {status.on ? "Turn off" : "Turn on"}
-            </Button>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-base font-medium">
-                {status.script ?? "No script chosen"}
-              </p>
-              <p className="text-muted-foreground">
-                {stopped
-                  ? "Not connected"
-                  : status.on
-                    ? status.paused
-                      ? "Paused. Press Continue to follow your voice again."
-                      : status.problem === "Loading…"
-                        ? "Getting ready…"
-                        : `On: ${status.shown_on === "Window" ? "in a window" : status.shown_on}`
-                    : status.script
-                      ? "Off. The microphone is off too."
-                      : "Open a script below and press Show on prompter."}
-              </p>
-            </div>
-          </div>
-          {status.on && !stopped && (
-            <>
-              <p className="line-clamp-2 min-h-14 text-xl leading-7 sm:min-h-7">
-                <span className="text-muted-foreground">Next: </span>
-                {status.next_words || "the end"}
-              </p>
-              <div className="flex flex-col gap-2">
-                <div className="flex justify-between gap-4 text-sm">
-                  <span className="truncate">
-                    {status.part
-                      ? `${status.part.title} (part ${status.part.number} of ${status.part.of})`
-                      : "Progress"}
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                    <span className={status.left_words && "max-sm:hidden"}>
-                      {status.word} of {status.words} words
-                      {status.left_words && " · "}
-                    </span>
-                    {status.left_words}
-                  </span>
-                </div>
-                <Progress
-                  aria-label="Script read"
-                  value={status.words ? (100 * status.word) / status.words : 0}
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  onClick={() => void act(status.paused ? "resume" : "pause")}
-                >
-                  {status.paused ? (
-                    <PlayIcon data-icon="inline-start" />
-                  ) : (
-                    <PauseIcon data-icon="inline-start" />
-                  )}
-                  {status.paused ? "Continue" : "Pause"}
-                </Button>
-                {(
-                  [
-                    ["Back a paragraph", "paragraph", -1],
-                    ["Restart part", "part", -1],
-                    ["Next part", "part", 1],
-                    ["Start over", "line", -10_000],
-                  ] as const
-                ).map(([label, unit, by]) => (
-                  <Button
-                    key={label}
-                    variant="outline"
-                    onClick={() => void act("move", { unit, by })}
-                  >
-                    {label}
-                  </Button>
-                ))}
-                <Shortcuts list={status.shortcuts} />
-              </div>
-              <div className="flex items-center gap-3 text-sm">
-                <span className="shrink-0">Mic level</span>
-                <div className="flex-1">
-                  <Progress
-                    aria-label="Mic level"
-                    value={100 * status.mic_level}
-                  />
-                </div>
-              </div>
-              {deaf && (
-                <Alert variant="destructive">
-                  <AlertTitle>It cannot hear you</AlertTitle>
-                  <AlertDescription className="flex flex-col items-start gap-2">
-                    {status.problem}
-                    <Button
-                      size="sm"
-                      className="text-foreground"
-                      variant="outline"
-                      onClick={() => goTo(noMic ? "mic" : "speech-model")}
-                    >
-                      {noMic ? "Choose a microphone" : "Choose a speech model"}
-                    </Button>
-                  </AlertDescription>
-                </Alert>
-              )}
-            </>
-          )}
-          {help && (
-            <Alert>
-              <AlertTitle>{help.title}</AlertTitle>
-              <AlertDescription className="flex flex-col items-start gap-2">
-                {help.text}
-                <Button
-                  size="sm"
-                  className="text-foreground"
-                  variant="outline"
-                  onClick={() => goTo("screen")}
-                >
-                  Choose a screen
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
-
-      <LastTake on={status.on} />
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Scripts current={status.script} act={act} />
-        <LookCard
+      {rules && (
+        <Setup
           look={status.settings}
-          voice={loading ? "Loading…" : deaf && !noMic ? "Not working" : ""}
+          rules={rules}
+          refresh={readRules}
+          set={set}
+          bad={bad}
+          help={view === "script"}
+          says={{
+            mic: deaf && noMic ? "Not connected" : "",
+            speech_model:
+              live && voice === "loading"
+                ? "Loading…"
+                : deaf && !noMic
+                  ? "Not working"
+                  : "",
+            screen: live ? elgatoText(status.elgato) : "",
+          }}
+        />
+      )}
+
+      {help && (
+        <Alert>
+          <AlertTitle>{help.title}</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            {help.text}
+            <Button
+              size="sm"
+              className="text-foreground"
+              variant="outline"
+              onClick={() => goTo("screen")}
+            >
+              Choose a screen
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Stays in the page, so that words that could not be saved yet are not lost. */}
+      <div
+        hidden={view !== "script"}
+        className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 not-[[hidden]]:lg:grid-cols-[minmax(0,1fr)_20rem]"
+      >
+        <Scripts
+          list={list}
+          folder={folder}
+          open={open}
+          on={status.on}
+          live={live}
+          refresh={refresh}
+          choose={setChosen}
           act={act}
         />
+        {rules && (
+          <LookPanel
+            look={status.settings}
+            rules={rules}
+            text={view === "script" ? shown : undefined}
+            set={set}
+          />
+        )}
       </div>
+      {view === "read" && (
+        <Read
+          status={status}
+          text={shown}
+          voice={voice}
+          live={live}
+          report={report}
+          act={act}
+          readFrom={readFrom}
+          trouble={
+            deaf && (
+              <Alert variant="destructive">
+                <AlertTitle>It cannot hear you</AlertTitle>
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                  {status.problem}
+                  <Button
+                    size="sm"
+                    className="text-foreground"
+                    variant="outline"
+                    onClick={() => goTo(noMic ? "mic" : "speech-model")}
+                  >
+                    {noMic ? "Choose a microphone" : "Choose a speech model"}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )
+          }
+        />
+      )}
+      {view === "take" && (
+        <LastTake
+          report={report}
+          takes={takes}
+          live={live}
+          readFrom={readFrom}
+          choose={(take) =>
+            void getReport(take).then(setReport, (e: Error) =>
+              toast.error(e.message)
+            )
+          }
+        />
+      )}
       <Toaster />
     </main>
   )

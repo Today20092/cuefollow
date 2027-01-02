@@ -23,6 +23,8 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-live: var(--live);
+  --color-attention: var(--attention);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -51,7 +53,9 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
+  --background: oklch(0.975 0.002 250);
+  --live: oklch(0.52 0.13 155);
+  --attention: oklch(0.5 0.12 62);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -87,6 +91,8 @@
 
 .dark {
   --background: oklch(0.145 0 0);
+  --live: oklch(0.76 0.17 152);
+  --attention: oklch(0.8 0.14 72);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);

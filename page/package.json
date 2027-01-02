@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsrs -b && vite build",
-    "check": "oxfmt --check src page.html vite.config.ts && oxlint --deny-warnings && tsrs -b"
+    "check": "oxfmt --check src test page.html vite.config.ts && oxlint --deny-warnings && tsrs -b && node test/script.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.2",

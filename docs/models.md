@@ -22,7 +22,7 @@ The setting `speech_model` chooses what turns your voice into words:
    ```
 
 2. Make a folder `models` in your `CueFollow` folder (`cuefollow doctor` prints the path as `folder`). Put a model in it, such as [moonshine-streaming-tiny-Q8_0.gguf](https://huggingface.co/handy-computer/moonshine-streaming-tiny-gguf/blob/main/moonshine-streaming-tiny-Q8_0.gguf) (50 MB, English, MIT license).
-3. Choose it on the control page, under **Screen, microphone and voice**, or with a command. Then check it:
+3. Choose it on the control page, at the top under **Speech model**, or with a command. Then check it:
 
    ```sh
    cuefollow set speech_model=moonshine-streaming-tiny-Q8_0.gguf

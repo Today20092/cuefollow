@@ -1,7 +1,7 @@
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { PlusIcon, PowerIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { Refused, run, type ScriptInfo, type ScriptText } from "@/api"
+import { Refused, run, type Act, type ScriptInfo, type ScriptText } from "@/api"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -16,14 +16,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   Field,
   FieldDescription,
@@ -41,21 +33,31 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 
-type Act = (command: string, given?: Record<string, unknown>) => Promise<void>
 const say = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : "That did not work.")
+
+const marks = [
+  ["## Title", "starts a part"],
+  ["[words]", "a note to you, not read"],
+  ["**bold**", "stands out"],
+  ["*italic*", "a softer voice"],
+  ["- or 1.", "a list"],
+]
 
 /** One script. It saves by itself a moment after you stop typing. */
 function Editor({
   info,
-  current,
+  on,
+  live,
   isNew,
   onRenamed,
   onDeleted,
   act,
 }: {
   info: ScriptInfo
-  current: string | null
+  on: boolean
+  /** The program answers. */
+  live: boolean
   isNew: boolean
   onRenamed: (name: string) => void
   onDeleted: () => void
@@ -152,7 +154,7 @@ function Editor({
   return (
     <FieldGroup>
       <div className="flex flex-wrap items-end gap-2">
-        <Field className="min-w-48 flex-1">
+        <Field className="min-w-36 flex-1">
           <FieldLabel htmlFor="name">Name</FieldLabel>
           <Input
             id="name"
@@ -167,15 +169,21 @@ function Editor({
             }}
           />
         </Field>
-        {/* The script already on the prompter has Turn on and Turn off above. */}
-        {info.name !== current && (
+        {live && info.on_prompter ? (
+          <Badge className="mb-1.5 h-6 bg-live text-background">
+            On prompter
+          </Badge>
+        ) : (
           <Button
-            variant={current ? "outline" : "default"}
+            className="px-3.5"
+            variant={live && on ? "outline" : "default"}
+            disabled={!live}
             onClick={() =>
               void save().then(() => act("on", { script: info.name }))
             }
           >
-            Show on prompter
+            <PowerIcon data-icon="inline-start" />
+            {live && on ? "Switch to this script" : "Turn on"}
           </Button>
         )}
         <AlertDialog>
@@ -249,7 +257,7 @@ function Editor({
         </div>
         <Textarea
           id="text"
-          className="h-[55vh] resize-y leading-relaxed"
+          className="h-[max(20rem,calc(100dvh-26rem))] resize-y p-4 text-base leading-relaxed md:text-base"
           value={text ?? ""}
           disabled={text === undefined}
           aria-describedby="text-help"
@@ -259,54 +267,46 @@ function Editor({
             setState("typing")
           }}
         />
-        <FieldDescription id="text-help">
-          Start a line with ## for a new part, or with 1. or - for a list.
-          **Bold** and *italic* work, and so do emoji 🙂. [Words in brackets]
-          are notes to you, not words to say.
+        <FieldDescription
+          id="text-help"
+          className="flex flex-wrap gap-x-5 gap-y-1"
+        >
+          {marks.map(([sign, does]) => (
+            <span key={sign}>
+              <code className="rounded-sm bg-muted px-1 py-0.5 text-foreground">
+                {sign}
+              </code>{" "}
+              {does}
+            </span>
+          ))}
         </FieldDescription>
       </Field>
     </FieldGroup>
   )
 }
 
+/** The scripts, and the one that is open. */
 export function Scripts({
-  current,
+  list,
+  folder,
+  open,
+  on,
+  live,
+  refresh,
+  choose,
   act,
 }: {
-  current: string | null
+  list?: ScriptInfo[]
+  folder: string
+  open?: ScriptInfo
+  on: boolean
+  live: boolean
+  refresh: () => Promise<void>
+  choose: (name?: string) => void
   act: Act
 }) {
-  const [list, setList] = useState<ScriptInfo[]>()
-  const [folder, setFolder] = useState("")
-  const [chosen, setChosen] = useState<string>()
   const [added, setAdded] = useState<string>()
   const openRow = useRef<HTMLLIElement>(null)
-
-  const refresh = useCallback(async () => {
-    try {
-      const answer = await run<{ folder: string; scripts: ScriptInfo[] }>(
-        "scripts"
-      )
-      setList(answer.scripts)
-      setFolder(answer.folder)
-    } catch {
-      // The page already shows when the program has stopped.
-    }
-  }, [])
-  useEffect(() => {
-    let timer = 0
-    const poll = async () => {
-      if (!document.hidden) await refresh()
-      timer = window.setTimeout(() => void poll(), 2000)
-    }
-    void poll()
-    return () => clearTimeout(timer)
-  }, [refresh])
-
-  const open =
-    list?.find((s) => s.name === chosen) ??
-    list?.find((s) => s.name === current) ??
-    list?.[0]
 
   // Scroll the list only, never the page.
   const openName = open?.name
@@ -332,58 +332,65 @@ export function Scripts({
       await run("save", { name, text: "## Part 1\n\n" })
       await refresh()
       setAdded(name)
-      setChosen(name)
+      choose(name)
     } catch (e) {
       say(e)
     }
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Scripts</h2>
-        </CardTitle>
-        <CardDescription className="break-all">{folder}</CardDescription>
-        <CardAction>
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[15rem_minmax(0,1fr)]">
+      <section
+        aria-labelledby="scripts"
+        className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-3"
+      >
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <h2 id="scripts" className="font-medium">
+            Scripts
+          </h2>
           <Button variant="outline" size="sm" onClick={() => void add()}>
             <PlusIcon data-icon="inline-start" />
             New script
           </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        <ul className="-m-1 flex max-h-64 flex-col gap-1 overflow-y-auto p-1 empty:hidden">
+        </div>
+        <ul className="-m-1 flex max-h-56 flex-col gap-0.5 overflow-y-auto p-1 empty:hidden xl:max-h-[calc(100dvh-22rem)]">
           {list?.map((s) => (
             <li key={s.name} ref={s === open ? openRow : undefined}>
               <Button
                 variant={s === open ? "secondary" : "ghost"}
-                className="h-auto w-full justify-start gap-3 py-2"
+                className="h-auto w-full justify-start gap-2 px-2 py-2 text-left"
                 aria-current={s === open || undefined}
-                onClick={() => setChosen(s.name)}
+                onClick={() => choose(s.name)}
               >
-                <span className="min-w-0 truncate">{s.name}</span>
-                {s.on_prompter && <Badge>On prompter</Badge>}
-                <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className={`size-2 shrink-0 rounded-full ${live && s.on_prompter ? "bg-live" : "bg-transparent"}`}
+                />
+                <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {s.words} words
                 </span>
               </Button>
             </li>
           ))}
         </ul>
+        <p className="text-xs break-all text-muted-foreground">{folder}</p>
+      </section>
+      <div className="min-w-0 rounded-xl border bg-card p-4">
         {open ? (
           <Editor
             key={open.name}
             info={open}
-            current={current}
+            on={on}
+            live={live}
             isNew={open.name === added}
             act={act}
             onRenamed={(name) => {
-              setChosen(name)
+              choose(name)
               void refresh()
             }}
             onDeleted={() => {
-              setChosen(undefined)
+              choose(undefined)
               void refresh()
             }}
           />
@@ -405,7 +412,7 @@ export function Scripts({
             </Empty>
           )
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }

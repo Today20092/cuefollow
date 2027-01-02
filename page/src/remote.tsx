@@ -109,75 +109,107 @@ export function Remote() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3 p-4">
       <h1 className="sr-only">Prompter remote</h1>
-      <section className="flex flex-col gap-2">
-        <p className="truncate text-lg font-semibold">
-          {status ? (status.script ?? "No script chosen") : "Connecting…"}
-        </p>
-        <div className="flex justify-between gap-3 text-sm text-muted-foreground">
-          <span className="truncate">
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-lg font-semibold">
+            {status ? (status.script ?? "No script chosen") : "Connecting…"}
+          </p>
+          <p className="truncate text-sm text-muted-foreground">
             {status?.part
               ? `${status.part.title} (part ${status.part.number} of ${status.part.of})`
-              : "Progress"}
-          </span>
-          <span className="shrink-0 tabular-nums">
-            {status?.left_words ||
-              `${status?.word ?? 0} of ${status?.words ?? 0} words`}
-          </span>
+              : "Prompter remote"}
+          </p>
         </div>
+        {!off && (
+          <Button
+            variant="destructive"
+            className="h-11 shrink-0 touch-manipulation px-3 text-base"
+            disabled={!!trouble}
+            onClick={() =>
+              setSure({
+                title: "Turn the prompter off?",
+                yes: () => tap("Turn off", "off"),
+              })
+            }
+          >
+            <PowerIcon />
+            Turn off
+          </Button>
+        )}
+      </header>
+
+      {/* Trouble takes the place of the words, so no button moves under a thumb. */}
+      <section
+        aria-label="Next words"
+        className="flex min-h-40 flex-1 flex-col justify-center rounded-xl bg-black p-4 text-white"
+      >
+        {trouble ? (
+          <Alert variant="destructive">
+            <AlertTitle>
+              {trouble === "key"
+                ? "This link does not work"
+                : "Connection lost"}
+            </AlertTitle>
+            <AlertDescription>
+              {trouble === "key"
+                ? "Get a new link on the computer."
+                : "Trying again. If you turned the phone link off, get a new one on the computer."}
+            </AlertDescription>
+          </Alert>
+        ) : deaf ? (
+          <Alert variant="destructive">
+            <AlertTitle>It cannot hear you</AlertTitle>
+            <AlertDescription>{status.problem}</AlertDescription>
+          </Alert>
+        ) : (
+          <p
+            className={`line-clamp-5 text-3xl leading-snug font-medium ${off || status.paused ? "text-white/70" : ""}`}
+          >
+            {!status
+              ? ""
+              : off
+                ? status.script
+                  ? "The prompter is off."
+                  : "Choose a script on the computer first."
+                : status.problem === "Loading…"
+                  ? "Getting ready…"
+                  : status.next_words || "The end"}
+          </p>
+        )}
+      </section>
+
+      <div className="flex flex-col gap-1.5">
         <Progress
           aria-label="Script read"
           value={status?.words ? (100 * status.word) / status.words : 0}
         />
-        {/* Trouble takes the place of the words, so no button moves under a thumb. */}
-        <div className="min-h-24">
-          {trouble ? (
-            <Alert variant="destructive">
-              <AlertTitle>
-                {trouble === "key"
-                  ? "This link does not work"
-                  : "Connection lost"}
-              </AlertTitle>
-              <AlertDescription>
-                {trouble === "key"
-                  ? "Get a new link on the computer."
-                  : "Trying again. If you turned the phone link off, get a new one on the computer."}
-              </AlertDescription>
-            </Alert>
-          ) : deaf ? (
-            <Alert variant="destructive">
-              <AlertTitle>It cannot hear you</AlertTitle>
-              <AlertDescription>{status.problem}</AlertDescription>
-            </Alert>
-          ) : (
-            <p className="line-clamp-3 text-xl leading-7">
-              {!status
-                ? ""
-                : off
-                  ? status.script
-                    ? "The prompter is off."
-                    : "Choose a script on the computer first."
-                  : status.problem === "Loading…"
-                    ? "Getting ready…"
-                    : status.next_words || "The end"}
-            </p>
-          )}
+        <div className="flex min-h-5 justify-between gap-3 text-sm text-muted-foreground">
+          <span role="status" className="truncate">
+            {tapped}
+          </span>
+          <span className="shrink-0 tabular-nums">
+            {status?.left_words ||
+              (status?.words ? `${status.word} of ${status.words} words` : "")}
+          </span>
         </div>
-      </section>
+      </div>
 
       <Button
         className={`${big} min-h-28 text-2xl [&_svg:not([class*='size-'])]:size-7`}
-        disabled={still}
+        disabled={!status?.script || !!trouble}
         onClick={() =>
-          status?.paused ? tap("Continue", "resume") : tap("Pause", "pause")
+          off
+            ? tap("Turn on", "on")
+            : status.paused
+              ? tap("Continue", "resume")
+              : tap("Pause", "pause")
         }
       >
-        {status?.paused ? <PlayIcon /> : <PauseIcon />}
-        {status?.paused ? "Continue" : "Pause"}
+        {off ? <PowerIcon /> : status.paused ? <PlayIcon /> : <PauseIcon />}
+        {off ? "Turn on" : status.paused ? "Continue" : "Pause"}
       </Button>
-      <p role="status" className="h-5 text-center text-sm">
-        {tapped}
-      </p>
-      <div className="grid grid-cols-2 gap-3">
+      {/* Kept while off, so the big button stays where it is. */}
+      <div className={`grid grid-cols-2 gap-3 ${off ? "invisible" : ""}`}>
         {move("Back a paragraph", "paragraph", -1)}
         {move("Restart part", "part", -1)}
         {move("Next part", "part", 1)}
@@ -196,22 +228,6 @@ export function Remote() {
           Start over
         </Button>
       </div>
-      <Button
-        variant={off ? "default" : "destructive"}
-        className={`${big} mt-auto`}
-        disabled={!status?.script || !!trouble}
-        onClick={() =>
-          off
-            ? tap("Turn on", "on")
-            : setSure({
-                title: "Turn the prompter off?",
-                yes: () => tap("Turn off", "off"),
-              })
-        }
-      >
-        <PowerIcon />
-        {off ? "Turn on" : "Turn off"}
-      </Button>
 
       <AlertDialog
         open={!!sure}

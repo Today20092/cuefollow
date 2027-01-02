@@ -47,7 +47,7 @@ export function UsePhone() {
     >
       <DialogTrigger render={<Button variant="outline" />}>
         <SmartphoneIcon data-icon="inline-start" />
-        Use your phone
+        <span className="max-sm:sr-only">Use your phone</span>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

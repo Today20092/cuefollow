@@ -48,7 +48,7 @@ For the Elgato Prompter, open Camera Hub once and set **Prompter > Content > Typ
 
 Press **Turn on** and read. A short welcome script is there to try.
 
-<img src="docs/images/page.png" alt="The control page: turn it on, move between parts, edit scripts and change the look" width="720" height="433">
+<img src="docs/images/page.png" alt="The control page during a take: the text as the prompter shows it, whether it follows your voice, and buttons to pause and move" width="720" height="433">
 
 | You want to | Do this |
 |---|---|
@@ -57,7 +57,7 @@ Press **Turn on** and read. A short welcome script is there to try.
 | Restart the part | **Ctrl+Alt+↑** |
 | Give yourself a note | Write it in `[square brackets]`. It shows in orange and is not read. |
 | Format the text | Use `1.` or `-` for lists, `**bold**`, `*italic*` and emoji 🎉. Numbers and emoji are not read. |
-| Know what to record again | Turn it off. The page lists the lines you skipped or changed. |
+| Know what to record again | Turn it off. The page lists the lines you skipped or changed. **Record again** takes you back to one. |
 | Use your phone as a remote | Press **Use your phone**. Both devices need [Tailscale](https://tailscale.com). |
 
 Your scripts are plain text files in `CueFollow\scripts` in your user folder.
