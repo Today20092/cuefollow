@@ -13,7 +13,7 @@ With `scroll=steady` the text moves at `speed` words a minute, and the microphon
 - The countdown runs each time the prompter is turned on, once the microphone is ready. **Record again** turns the prompter on when it is off, so it gets the countdown too. **Continue** after a pause does not: you are already in front of the camera. Pausing in the countdown stops it, and Continue starts it over.
 - The session timer starts when the text first moves by voice or by itself. It stands still during a pause and at the end of the script, and starts at 0 the next time you turn the prompter on.
 
-## Measured on one PC, 2026-12-31
+## Measured on one PC, 2026-12-31, with the TinyASR model before the one of 2027-01-02
 
 On 150 seconds of real talk, with 10% of the script words changed or removed:
 

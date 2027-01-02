@@ -43,7 +43,7 @@ class TinyAsr:
             f.restype, f.argtypes = result, takes
         err = ctypes.create_string_buffer(512)
         model = lib.tinyasr_load_file(
-            str(ENGINE / "en-es-it-pt.tzf").encode(), str(ENGINE / "silero_vad.onnx").encode(), err, 512
+            str(ENGINE / "en.tzf").encode(), str(ENGINE / "silero_vad.onnx").encode(), err, 512
         )
         if not model:
             raise RuntimeError(f"Speech model: {err.value.decode()}")

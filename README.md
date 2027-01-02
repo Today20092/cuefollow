@@ -18,7 +18,7 @@
 
 Read out loud and the text keeps up. Stop, talk about something else, or go back three paragraphs and start again: it finds you.
 
-- **Fast and light.** A 37 MB speech model runs on your processor, so the graphics card stays free for OBS.
+- **Fast and light.** A 40 MB speech model runs on your processor, so the graphics card stays free for OBS.
 - **Private.** It works offline. It saves the words it heard on your PC, never the sound.
 - **No Elgato needed.** Any second screen works, or a window.
 
