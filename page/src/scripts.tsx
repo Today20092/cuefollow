@@ -11,15 +11,8 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import {
-  Refused,
-  run,
-  type Act,
-  type Look,
-  type Rules,
-  type ScriptInfo,
-  type ScriptText,
-} from "@/api"
+import { run, type Look, type Rules, type ScriptInfo } from "@/api"
+import { draft, load, remove, rename, save } from "@/drafts"
 import { LookPanel } from "@/look"
 import { Markdown } from "@/markdown"
 import { Steps } from "@/pictures"
@@ -83,7 +76,7 @@ function Editor({
   isNew,
   onRenamed,
   onDeleted,
-  act,
+  start,
   look,
   rules,
   set,
@@ -95,15 +88,18 @@ function Editor({
   isNew: boolean
   onRenamed: (name: string) => void
   onDeleted: () => void
-  act: Act
+  start: (script: string) => Promise<boolean>
   look: Look
   rules?: Rules
   set: (values: Partial<Look>) => void
 }) {
-  const [text, setText] = useState<string>()
+  const mine = draft(info.name)
+  const [text, setText] = useState(mine.unsaved)
   const [state, setState] = useState<
     "saved" | "typing" | "conflict" | "failed"
-  >("saved")
+  >(
+    mine.conflict ? "conflict" : mine.unsaved === undefined ? "saved" : "typing"
+  )
   const [name, setName] = useState(info.name)
   const [mode, setMode] = useState<Mode>(
     () => modes.find(([m]) => m === localStorage.getItem(MODE))?.[0] ?? "live"
@@ -112,82 +108,72 @@ function Editor({
     () => (mode === "preview" ? parse(text ?? "") : []),
     [mode, text]
   )
-  // What is on disk as far as this editor knows, and what still has to be written.
-  const disk = useRef("")
-  const unsaved = useRef<string>(undefined)
-  const queue = useRef(Promise.resolve())
+  const loaded = useRef(mine.unsaved !== undefined)
 
-  const load = useCallback(async () => {
-    const file = await run<ScriptText>("read", { name: info.name })
-    disk.current = file.version
-    unsaved.current = undefined
-    setText(file.text)
-    setState("saved")
-  }, [info.name])
+  const show = useCallback(
+    async (drop = false) => {
+      const found = await load(info.name, drop)
+      if (found !== undefined) setText(found)
+      loaded.current = true
+      if (draft(info.name).conflict) setState("conflict")
+      else if (found !== undefined) setState("saved")
+    },
+    [info.name]
+  )
 
-  const save = useCallback(
-    (force = false) => {
-      queue.current = queue.current.then(async () => {
-        const now = unsaved.current
-        if (now === undefined) return
-        try {
-          const done = await run<{ version: string }>("save", {
-            name: info.name,
-            text: now,
-            replace: true,
-            typing: true,
-            ...(force ? {} : { version: disk.current }),
-          })
-          disk.current = done.version
-          if (unsaved.current === now) {
-            unsaved.current = undefined
-            setState("saved")
-          }
-        } catch (e) {
-          const conflict =
-            e instanceof Refused && e.reason === "changed_elsewhere"
-          setState(conflict ? "conflict" : "failed")
-        }
-      })
-      return queue.current
+  const keep = useCallback(
+    async (force = false) => {
+      const done = await save(info.name, force)
+      const now = draft(info.name)
+      setState(
+        now.unsaved === undefined
+          ? "saved"
+          : now.conflict
+            ? "conflict"
+            : done
+              ? "typing"
+              : "failed"
+      )
+      return done
     },
     [info.name]
   )
 
   // Load at the start, and again when a file changes elsewhere and nothing here is unsaved.
   useEffect(() => {
-    if (info.version !== disk.current && unsaved.current === undefined)
-      queue.current = queue.current.then(async () => {
-        if (unsaved.current === undefined) await load().catch(say)
-      })
-  }, [info.version, load])
+    const now = draft(info.name)
+    if (
+      now.unsaved === undefined &&
+      (!loaded.current || info.version !== now.disk)
+    )
+      void show().catch(say)
+  }, [info.name, info.version, show])
 
   useEffect(() => {
     if (state !== "typing" && state !== "failed") return
     // An interval, because a second failure does not change the state.
     const timer = setInterval(
-      () => void save(),
+      () => void keep(),
       state === "typing" ? 700 : 3000
     )
     return () => clearInterval(timer)
-  }, [state, text, save])
+  }, [state, text, keep])
 
   // Leaving the editor or the page keeps the last words.
   useEffect(() => {
-    const leave = () => void save()
+    const leave = () => void save(info.name)
     window.addEventListener("pagehide", leave)
     return () => {
       window.removeEventListener("pagehide", leave)
       leave()
     }
-  }, [save])
+  }, [info.name])
 
-  const rename = async () => {
+  const changeName = async () => {
     const to = name.trim()
     if (!to || to === info.name) return setName(info.name)
     try {
-      await save()
-      await run("rename", { name: info.name, to })
+      await rename(info.name, to)
       onRenamed(to)
     } catch (e) {
       setName(info.name)
@@ -206,7 +192,7 @@ function Editor({
             onFocus={(e) => isNew && e.target.select()}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onBlur={() => void rename()}
+            onBlur={() => void changeName()}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing)
                 e.currentTarget.blur()
@@ -222,9 +208,7 @@ function Editor({
             className="px-3.5"
             variant={live && on ? "outline" : "default"}
             disabled={!live}
-            onClick={() =>
-              void save().then(() => act("on", { script: info.name }))
-            }
+            onClick={() => void keep().then(() => start(info.name))}
           >
             <PowerIcon data-icon="inline-start" />
             {live && on ? "Switch to this script" : "Turn on"}
@@ -250,10 +234,7 @@ function Editor({
               <AlertDialogAction
                 variant="destructive"
                 onClick={() => {
-                  unsaved.current = undefined
-                  void run("delete", { name: info.name })
-                    .then(onDeleted)
-                    .catch(say)
+                  void remove(info.name).then(onDeleted, say)
                 }}
               >
                 Delete
@@ -270,13 +251,13 @@ function Editor({
             Your last words are not saved yet. If you keep yours, a copy of the
             other one stays in the .history folder.
             <span className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => void save(true)}>
+              <Button size="sm" onClick={() => void keep(true)}>
                 Keep mine
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => void load().catch(say)}
+                onClick={() => void show(true).catch(say)}
               >
                 Use the other one
               </Button>
@@ -336,7 +317,7 @@ function Editor({
                 aria-labelledby="text-label"
                 aria-describedby="text-help"
                 onChange={(now) => {
-                  unsaved.current = now
+                  draft(info.name).unsaved = now
                   setText(now)
                   setState("typing")
                 }}
@@ -384,7 +365,7 @@ export function Scripts({
   live,
   refresh,
   choose,
-  act,
+  start,
   look,
   rules,
   set,
@@ -396,7 +377,7 @@ export function Scripts({
   live: boolean
   refresh: () => Promise<void>
   choose: (name?: string) => void
-  act: Act
+  start: (script: string) => Promise<boolean>
   look: Look
   rules?: Rules
   set: (values: Partial<Look>) => void
@@ -415,6 +396,20 @@ export function Scripts({
     else if (top + row.offsetHeight > box.scrollTop + box.clientHeight)
       box.scrollTop = top + row.offsetHeight - box.clientHeight
   }, [openName])
+
+  // Words of a script that is no longer open, when saving them failed. A conflict waits for its owner.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      for (const { name } of list ?? [])
+        if (
+          name !== openName &&
+          draft(name).unsaved !== undefined &&
+          !draft(name).conflict
+        )
+          void save(name)
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [list, openName])
 
   const add = async () => {
     let name = "New script"
@@ -464,7 +459,11 @@ export function Scripts({
                 />
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {s.words} words
+                  {s !== open && draft(s.name).unsaved !== undefined ? (
+                    <span className="text-attention">Not saved</span>
+                  ) : (
+                    `${s.words} words`
+                  )}
                 </span>
               </Button>
             </li>
@@ -480,7 +479,7 @@ export function Scripts({
             on={on}
             live={live}
             isNew={open.name === added}
-            act={act}
+            start={start}
             look={look}
             rules={rules}
             set={set}

@@ -1,5 +1,5 @@
 import { TextAlignCenterIcon, TextAlignStartIcon } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { Look, Rule, Rules } from "@/api"
 import { parse } from "@/script"
@@ -35,6 +35,8 @@ function Amount({
 }) {
   const [drag, setDrag] = useState<number>()
   const shown = drag ?? value
+  const timer = useRef(0)
+  useEffect(() => () => clearTimeout(timer.current), [])
   return (
     <Field>
       <div className="flex justify-between gap-2">
@@ -51,10 +53,14 @@ function Amount({
         value={[shown]}
         onValueChange={(next) => {
           const n = Array.isArray(next) ? next[0] : next
+          clearTimeout(timer.current)
           setDrag(n)
           onSet(n)
         }}
-        onValueCommit={() => window.setTimeout(() => setDrag(undefined), 600)}
+        onValueCommit={() => {
+          clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => setDrag(undefined), 600)
+        }}
       />
     </Field>
   )

@@ -59,6 +59,7 @@ export function Read({
   report,
   trouble,
   act,
+  start,
   readFrom,
 }: {
   status: Status
@@ -69,6 +70,7 @@ export function Read({
   report?: Report
   trouble: ReactNode
   act: Act
+  start: () => Promise<boolean>
   readFrom: (script: string, line: string) => void
 }) {
   const script = useMemo(() => parse(text ?? ""), [text])
@@ -174,7 +176,7 @@ export function Read({
             <Button
               className="h-12 min-w-36 text-base"
               disabled={!live}
-              onClick={() => void act("on")}
+              onClick={() => void start()}
             >
               <PowerIcon />
               Turn on

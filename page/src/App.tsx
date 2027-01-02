@@ -22,6 +22,7 @@ import {
   type ScriptText,
   type Status,
 } from "@/api"
+import { draft, save } from "@/drafts"
 import { UsePhone } from "@/phone"
 import { DisplayMode } from "@/pictures"
 import { Read, type Voice } from "@/read"
@@ -182,6 +183,22 @@ export function App() {
   }, [drawn, version])
   const shown = text?.of === drawn ? text?.text : undefined
 
+  // Long takes answer late. Only the take that was asked for last is shown.
+  const asked = useRef(0)
+  const showReport = useCallback((take?: string) => {
+    const mine = ++asked.current
+    return getReport(take).then(
+      (found) => {
+        if (mine !== asked.current) return
+        setReport(found)
+        return found
+      },
+      (e: Error) => {
+        if (mine === asked.current) throw e
+      }
+    )
+  }, [])
+
   const on = status?.on
   const loaded = useRef(false)
   const newest = useRef<string>(undefined)
@@ -195,18 +212,34 @@ export function App() {
       () => {}
     )
     // Refused without a take yet.
-    getReport().then(
+    showReport().then(
       (found) => {
-        setReport(found)
+        if (!found) return
         if (!first && found.take !== newest.current) setView("take")
         newest.current = found.take
       },
       () => setReport(undefined)
     )
-  }, [on, keepsTakes])
+  }, [on, keepsTakes, showReport])
+
+  /** Turn on, but never with a text that is older than what the owner wrote. */
+  const start = async (script?: string) => {
+    const name = script ?? status?.script
+    if (name && !(await save(name))) {
+      setChosen(name)
+      setView("script")
+      toast.error(
+        draft(name).conflict
+          ? `“${name}” also changed somewhere else. Choose which text to keep, then turn on.`
+          : "Not turned on, because your last words are not saved yet. Try again in a moment."
+      )
+      return false
+    }
+    return act("on", script ? { script } : {})
+  }
 
   const readFrom = (script: string, line: string) => {
-    void act("on", { script }).then((done) => {
+    void start(script).then((done) => {
       if (!done) return
       setView("read")
       void act("go", { target: line })
@@ -354,7 +387,7 @@ export function App() {
           live={live}
           refresh={refresh}
           choose={setChosen}
-          act={act}
+          start={start}
           look={status.settings}
           rules={rules}
           set={set}
@@ -368,6 +401,7 @@ export function App() {
           live={live}
           report={keepsTakes ? report : undefined}
           act={act}
+          start={start}
           readFrom={readFrom}
           trouble={
             deaf && (
@@ -399,9 +433,7 @@ export function App() {
           live={live}
           readFrom={readFrom}
           choose={(take) =>
-            void getReport(take).then(setReport, (e: Error) =>
-              toast.error(e.message)
-            )
+            void showReport(take).catch((e: Error) => toast.error(e.message))
           }
         />
       )}

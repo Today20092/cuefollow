@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsrs -b && vite build",
-    "check": "oxfmt --check src test page.html vite.config.ts && oxlint --deny-warnings && tsrs -b && node test/script.ts"
+    "check": "oxfmt --check src test page.html vite.config.ts && oxlint --deny-warnings && tsrs -b && node test/script.ts && node test/drafts.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
