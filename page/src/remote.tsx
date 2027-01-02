@@ -1,17 +1,21 @@
 import {
+  HourglassIcon,
   LoaderCircleIcon,
   PauseIcon,
   PlayIcon,
   PowerIcon,
+  RabbitIcon,
   RewindIcon,
   RotateCcwIcon,
   SkipBackIcon,
   SkipForwardIcon,
+  TurtleIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 
 import type { Status } from "@/api"
+import { into } from "@/report"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -37,8 +41,11 @@ type Seen = Pick<
   | "left_words"
   | "paused"
   | "problem"
+  | "countdown"
+  | "seconds_read"
+  | "speed"
 >
-type Given = { unit: string; by: number }
+type Given = { unit: string; by: number } | { to: "faster" | "slower" }
 
 const STORED = "phone-key"
 
@@ -75,8 +82,9 @@ export function Remote() {
       if (!reply.ok) return setTrouble("lost")
       const answer = await reply.json()
       setTrouble("")
-      if (answer.ok) setStatus(answer)
-      else setTapped(answer.message)
+      if (!answer.ok) return setTapped(answer.message)
+      setStatus(answer)
+      return answer as Seen
     } catch {
       setTrouble("lost")
     }
@@ -99,22 +107,29 @@ export function Remote() {
   const tap = (label: string, command: string, given?: Given) => {
     setTapped(`${label}…`)
     navigator.vibrate?.(30)
-    void send(command, given).then(() =>
-      setTapped((now) => (now === `${label}…` ? `${label}: sent` : now))
-    )
+    void send(command, given).then((answer) => {
+      const limit = command === "speed" && answer?.speed === status?.speed
+      const said = limit ? `${label} is not possible` : `${label}: sent`
+      setTapped((now) => (now === `${label}…` ? said : now))
+    })
   }
 
   const off = !status?.on
   const still = off || !!trouble
-  const loading = status?.on && status.problem === "Loading…"
+  const steady = !!status && status.speed !== null
+  const problem = status?.on && !steady && status.problem
+  const loading = problem === "Loading…"
   const [state, State]: [string, LucideIcon] = off
     ? ["The prompter is off", PowerIcon]
     : loading
       ? ["Getting ready…", LoaderCircleIcon]
       : status.paused
         ? ["Paused", PauseIcon]
-        : ["", PlayIcon]
-  const deaf = status?.on && status.problem && status.problem !== "Loading…"
+        : status.countdown
+          ? ["Get ready", HourglassIcon]
+          : ["", PlayIcon]
+  const deaf = problem && !loading
+  const counting = !loading && !status?.paused && status?.countdown
   const move = (label: string, unit: string, by: number, Icon: LucideIcon) => (
     <Button
       variant="outline"
@@ -180,7 +195,7 @@ export function Remote() {
         ) : deaf ? (
           <Alert variant="destructive">
             <AlertTitle>It cannot hear you</AlertTitle>
-            <AlertDescription>{status.problem}</AlertDescription>
+            <AlertDescription>{problem}</AlertDescription>
           </Alert>
         ) : (
           <>
@@ -195,10 +210,19 @@ export function Remote() {
                 {state}
               </p>
             )}
+            {counting && (
+              <p
+                role="timer"
+                aria-label="Seconds to go"
+                className="text-7xl leading-none font-semibold tabular-nums"
+              >
+                {counting}
+              </p>
+            )}
             <p
               className={`line-clamp-5 text-3xl leading-snug font-medium ${status?.paused ? "text-white/70 [@media(max-height:42rem)]:line-clamp-2" : ""}`}
             >
-              {!status || loading
+              {!status || loading || counting
                 ? ""
                 : off
                   ? status.script
@@ -220,14 +244,19 @@ export function Remote() {
             {tapped}
           </span>
           <span className="shrink-0 tabular-nums">
-            {status?.left_words ||
-              (status?.words ? `${status.word} of ${status.words} words` : "")}
+            {[
+              !!status?.on && into(status.seconds_read ?? 0),
+              status?.left_words ||
+                (status?.words && `${status.word} of ${status.words} words`),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </div>
       </div>
 
       <Button
-        className={`${big} min-h-28 text-2xl [&_svg:not([class*='size-'])]:size-7`}
+        className={`${big} min-h-28 text-2xl ${steady ? "[@media(max-height:42rem)]:min-h-18" : ""} [&_svg:not([class*='size-'])]:size-7`}
         disabled={!status?.script || !!trouble}
         onClick={() =>
           off
@@ -240,6 +269,38 @@ export function Remote() {
         {off ? <PowerIcon /> : status.paused ? <PlayIcon /> : <PauseIcon />}
         {off ? "Turn on" : status.paused ? "Continue" : "Pause"}
       </Button>
+      {steady && (
+        <div
+          role="group"
+          aria-label="Speed"
+          className="grid grid-cols-[1fr_auto_1fr] items-center gap-3"
+        >
+          <Button
+            variant="outline"
+            className={`${big} min-h-12`}
+            disabled={!!trouble}
+            onClick={() => tap("Slower", "speed", { to: "slower" })}
+          >
+            <TurtleIcon />
+            Slower
+          </Button>
+          <p className="w-22 text-center text-xs text-muted-foreground tabular-nums">
+            <strong className="block text-2xl leading-none text-foreground">
+              {status.speed}
+            </strong>
+            words a minute
+          </p>
+          <Button
+            variant="outline"
+            className={`${big} min-h-12`}
+            disabled={!!trouble}
+            onClick={() => tap("Faster", "speed", { to: "faster" })}
+          >
+            <RabbitIcon />
+            Faster
+          </Button>
+        </div>
+      )}
       {/* Kept while off, so the big button stays where it is. */}
       <div className={`grid grid-cols-2 gap-3 ${off ? "invisible" : ""}`}>
         {move("Back a paragraph", "paragraph", -1, RewindIcon)}

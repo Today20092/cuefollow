@@ -1,8 +1,10 @@
 import {
   ClockIcon,
+  HourglassIcon,
   KeyboardIcon,
   ListChecksIcon,
   StickyNoteIcon,
+  TimerIcon,
 } from "lucide-react"
 
 import type { Look, Rules } from "@/api"
@@ -16,6 +18,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 /** What can be turned off, with its values for on and off. */
 const features = [
@@ -24,7 +27,14 @@ const features = [
     on: "on",
     off: "off",
     Icon: ListChecksIcon,
-    does: "Shows which lines to record again. Off: new takes are not saved. Old takes stay.",
+    does: "Shows which lines to record again. Off: new takes are not saved. Old takes stay. Steady scrolling saves none.",
+  },
+  {
+    name: "timer",
+    on: "show",
+    off: "hide",
+    Icon: TimerIcon,
+    does: "How long you have been reading, in the corner of the prompter.",
   },
   {
     name: "time_left",
@@ -71,6 +81,43 @@ export function Settings({
           Features
         </h2>
         <ul className="divide-y">
+          <li>
+            <Item className="px-0 sm:flex-nowrap">
+              <ItemMedia>
+                <HourglassIcon aria-hidden="true" className="size-6" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle id="countdown-label">
+                  {rules.countdown.label}
+                </ItemTitle>
+                <ItemDescription className="line-clamp-none">
+                  Counts down on the prompter each time you turn it on.
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions className="max-sm:w-full max-sm:pl-8.5">
+                <ToggleGroup
+                  aria-labelledby="countdown-label"
+                  variant="outline"
+                  spacing={0}
+                  disabled={!live}
+                  value={[look.countdown]}
+                  onValueChange={(next) =>
+                    next[0] && set({ countdown: next[0] })
+                  }
+                >
+                  {rules.countdown.choices?.map((choice) => (
+                    <ToggleGroupItem
+                      key={choice}
+                      value={choice}
+                      className="min-w-10 capitalize"
+                    >
+                      {choice}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </ItemActions>
+            </Item>
+          </li>
           {features.map(({ name, on, off, Icon, does }) => (
             <li key={name}>
               <Item className="flex-nowrap px-0">

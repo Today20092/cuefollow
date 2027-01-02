@@ -24,6 +24,10 @@ export function draft(name: string): Draft {
   return found
 }
 
+/** Closing the page now would lose words, also of a script that is not open. */
+export const anyUnsaved = () =>
+  [...drafts.values()].some((d) => d.unsaved !== undefined)
+
 function next<T>(mine: Draft, work: () => Promise<T>): Promise<T> {
   const done = mine.queue.then(work)
   mine.queue = done.catch(() => {})

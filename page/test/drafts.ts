@@ -1,7 +1,7 @@
 // Run: node test/drafts.ts
 // Words that are not saved yet must survive every way in which saving can go wrong.
 import { equal, rejects } from "node:assert/strict"
-import { draft, load, remove, rename, save } from "../src/drafts.ts"
+import { anyUnsaved, draft, load, remove, rename, save } from "../src/drafts.ts"
 
 const files: Record<string, { text: string; version: number }> = {}
 let broken = ""
@@ -43,11 +43,13 @@ equal(await save("A"), false)
 equal(draft("A").conflict, true)
 equal(await load("A"), undefined)
 equal(draft("A").unsaved, "mine")
+equal(anyUnsaved(), true)
 await rejects(rename("A", "B"))
 equal(files.B, undefined)
 equal(files.A.text, "theirs")
 equal(await save("A", true), true)
 equal(files.A.text, "mine")
+equal(anyUnsaved(), false)
 
 // Words typed while a changed file is on its way are a conflict, not lost.
 elsewhere("A")

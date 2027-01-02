@@ -134,7 +134,8 @@ app.inbox.put(("words", ["These", "are", "words", "to", "say"]))
 run(0.5)
 assert at() == 0 and app.take is None
 run(1.5)
-assert do("status")["countdown"] is None and number() == "" and at() == 0 and app.take
+assert do("status")["countdown"] is None and number() == "" and at() == 0
+assert app.take is not None, "the countdown is over, so the reading is recorded"
 app.inbox.put(("words", ["These", "are", "words", "to", "say", "These", "are", "words"]))
 run(0.1)
 assert at() == 3

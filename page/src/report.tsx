@@ -66,7 +66,7 @@ const kinds = {
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
 /** 75 → "1:15" */
-const into = (s: number) =>
+export const into = (s: number) =>
   `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
 
 /** Where it is in the recording; the clock helps when the camera started earlier. */
@@ -108,12 +108,15 @@ function Text({ line }: { line: Line }) {
 export function LastTake({
   report,
   takes,
+  steady,
   live,
   choose,
   readFrom,
 }: {
   report?: Report
   takes: Take[]
+  /** The text scrolls by itself, so new readings save no take. */
+  steady: boolean
   live: boolean
   choose: (take: string) => void
   readFrom: (script: string, line: string) => void
@@ -125,8 +128,9 @@ export function LastTake({
         <EmptyHeader>
           <EmptyTitle>No take yet</EmptyTitle>
           <EmptyDescription>
-            Read a script with the prompter on, then turn it off. The lines you
-            skipped or changed show up here.
+            {steady
+              ? "Steady scrolling does not listen, so it saves no take. To see the lines you skipped or changed here, set Scrolling to Your voice under Script."
+              : "Read a script with the prompter on, then turn it off. The lines you skipped or changed show up here."}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -145,6 +149,11 @@ export function LastTake({
             {report.script}, {report.date}, {into(report.seconds)} long.{" "}
             {count(report.fine, "line")} went well.
           </p>
+          {steady && (
+            <p className="text-muted-foreground">
+              Steady scrolling is on, and it saves no new take.
+            </p>
+          )}
         </div>
         {takes.length > 1 && (
           <div className="flex w-full flex-col gap-1.5 sm:w-80 sm:max-w-full">

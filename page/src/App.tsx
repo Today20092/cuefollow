@@ -22,7 +22,7 @@ import {
   type ScriptText,
   type Status,
 } from "@/api"
-import { draft, save } from "@/drafts"
+import { anyUnsaved, draft, save } from "@/drafts"
 import { UsePhone } from "@/phone"
 import { DisplayMode } from "@/pictures"
 import { Read, type Voice } from "@/read"
@@ -63,12 +63,18 @@ function screenHelp({ on, shown_on, elgato, settings }: Status) {
 /** Goes to one of the lists under the title. */
 const goTo = (id: string) => document.getElementById(id)?.focus()
 
-/** What the voice is doing. `still` is the time since the text last moved, in milliseconds. */
-function voiceOf({ on, problem, paused }: Status, still: number): Voice {
+/** What the prompter is doing. `still` is the time since the text last moved, in milliseconds. */
+function voiceOf(
+  { on, problem, paused, countdown, speed, word, words }: Status,
+  still: number
+): Voice {
   if (!on) return "off"
-  if (problem === "Loading…") return "loading"
-  if (problem) return "deaf"
+  // Steady scrolling needs no microphone and no model, so they cannot be in trouble.
+  if (speed === null && problem)
+    return problem === "Loading…" ? "loading" : "deaf"
   if (paused) return "paused"
+  if (countdown) return "countdown"
+  if (speed !== null) return word < words ? "moving" : "end"
   return still < 3000 ? "following" : "lost"
 }
 
@@ -125,6 +131,14 @@ export function App() {
     void poll()
     return () => clearTimeout(timer)
   }, [act])
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (anyUnsaved()) e.preventDefault()
+    }
+    addEventListener("beforeunload", warn)
+    return () => removeEventListener("beforeunload", warn)
+  }, [])
 
   // These three fail only when the program has stopped, and the page already shows that.
   const refresh = useCallback(async () => {
@@ -200,6 +214,7 @@ export function App() {
   }, [])
 
   const on = status?.on
+  const steady = !!status && status.speed !== null
   const loaded = useRef(false)
   const newest = useRef<string>(undefined)
   useEffect(() => {
@@ -215,12 +230,13 @@ export function App() {
     showReport().then(
       (found) => {
         if (!found) return
-        if (!first && found.take !== newest.current) setView("take")
+        // Steady scrolling saves none, so the newest one is from before.
+        if (!first && !steady && found.take !== newest.current) setView("take")
         newest.current = found.take
       },
       () => setReport(undefined)
     )
-  }, [on, keepsTakes, showReport])
+  }, [on, keepsTakes, steady, showReport])
 
   /** Turn on, but never with a text that is older than what the owner wrote. */
   const start = async (script?: string) => {
@@ -258,6 +274,8 @@ export function App() {
   const help = live ? screenHelp(status) : undefined
   const voice = voiceOf(status, still)
   const deaf = live && voice === "deaf"
+  // The height of all but the picture, so that Pause stays on screen under a warning.
+  const above = (help || stopped ? 28.5 : 22.5) + (steady ? 3 : 0)
   const noMic = status.problem?.startsWith("No microphone")
   const bad: Step | undefined = deaf
     ? noMic
@@ -267,10 +285,7 @@ export function App() {
 
   return (
     <main
-      // The height of all but the picture, so that Pause stays on screen under a warning.
-      style={
-        { "--above": help || stopped ? "28.5rem" : "22.5rem" } as CSSProperties
-      }
+      style={{ "--above": `${above}rem` } as CSSProperties}
       className="mx-auto flex max-w-[100rem] flex-col gap-4 p-4 lg:px-6"
     >
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -396,6 +411,7 @@ export function App() {
       {view === "read" && (
         <Read
           status={status}
+          speed={rules?.speed}
           text={shown}
           voice={voice}
           live={live}
@@ -430,6 +446,7 @@ export function App() {
         <LastTake
           report={report}
           takes={takes}
+          steady={steady}
           live={live}
           readFrom={readFrom}
           choose={(take) =>

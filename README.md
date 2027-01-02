@@ -61,9 +61,9 @@ Press **Turn on** and read. A short welcome script is there to try.
 | Give yourself a note | Write it in `[square brackets]`. It shows in orange and is not read. |
 | Format the text | The editor shows it as you type: **Live**, **Source** or **Preview**. Use `1.` or `-` for lists, `**bold**`, `*italic*` and emoji 🎉. Numbers and emoji are not read. |
 | Know what to record again | Turn it off. The page lists the lines you skipped or changed. **Record again** takes you back to one. |
-| Turn off what you do not use | **Settings**: last take, time left, stage notes and keyboard shortcuts |
-| Get ready first | `cuefollow set countdown=5` counts down on the prompter each time you turn it on. `timer=show` shows how long you have been reading |
-| Scroll without your voice | `cuefollow set scroll=steady speed=140`, in words a minute. It uses no microphone, and keeps no list of lines to record again. `scroll=voice` goes back |
+| Turn off what you do not use | **Settings**: last take, session timer, time left, stage notes and keyboard shortcuts |
+| Get ready first | **Settings > Countdown seconds** counts down on the prompter each time you turn it on |
+| Scroll without your voice | Set **Scrolling** to **Steady**, and the speed under **Read** or on your phone. It uses no microphone, and keeps no list of lines to record again |
 | Use your phone as a remote | Press **Use your phone**. Both devices need [Tailscale](https://tailscale.com). |
 
 Your scripts are plain text files in `CueFollow\scripts` in your user folder.
@@ -85,7 +85,7 @@ cuefollow report                     # what to record again
 
 ## What it is made of
 
-One Python program in the background listens, finds your place and draws the text. Everything else only sends it requests or keeps your files.
+One Python program in the background listens, finds your place and draws the text. With steady scrolling it does not listen: the microphone and the words below are not used. Everything else only sends it requests or keeps your files.
 
 <img src="docs/images/stack.svg" alt="Diagram. Main path: you speak, the microphone hears you, the sound becomes words, the words give your place in the script, and the text moves on the prompter screen. A control page, a command and a phone remote control the program. It reads and saves your files in a folder on the PC." width="560">
 
@@ -97,7 +97,7 @@ One Python program in the background listens, finds your place and draws the tex
 | Prompter screen | Draws the text and moves it | Python's Tkinter, and [Pillow](https://github.com/python-pillow/Pillow) for color emoji |
 | Control page | Scripts, settings and what to record again, in your browser | TypeScript, [React](https://react.dev), [shadcn/ui](https://ui.shadcn.com) on [UI SDK](https://ui-sdk.dev), [Tailwind CSS](https://tailwindcss.com), [Lucide](https://lucide.dev) icons, [Geist](https://github.com/vercel/geist-font) font |
 | Command | The same jobs for the terminal and AI agents | Python, with JSON answers |
-| Phone remote | Turns the prompter on and off, pauses and moves the text. Works only after you press **Use your phone** | The same page, over [Tailscale](https://tailscale.com). [uqr](https://github.com/unjs/uqr) draws the QR code |
+| Phone remote | Turns the prompter on and off, pauses and moves the text, and changes the speed of steady scrolling. Works only after you press **Use your phone** | The same page, over [Tailscale](https://tailscale.com). [uqr](https://github.com/unjs/uqr) draws the QR code |
 | Your folder | Keeps scripts, settings and the words of each reading | Markdown and JSON files |
 
 [uv](https://docs.astral.sh/uv/) installs it and [Vite](https://vite.dev) builds the page. Thank you to the people who make these parts.
