@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { TextAlignCenterIcon, TextAlignStartIcon } from "lucide-react"
+import { useState } from "react"
 
 import type { Look, Rule, Rules } from "@/api"
 import { parse } from "@/script"
@@ -18,8 +19,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const numbers = ["size", "width", "spacing", "reading_line"] as const
 
-const sample =
-  "## Your script\n\nThe words you say turn grey, and the text moves up by itself."
+const sample = parse(
+  "## Your script\n\nThe words you **say** turn grey, and the text moves up by itself.\n\n[A note to you]"
+)
 
 /** A slider that follows the finger at once, and the prompter's own value otherwise. */
 function Amount({
@@ -58,25 +60,26 @@ function Amount({
   )
 }
 
-/** How the text looks on the prompter, with the picture beside the controls. */
+/** How the text looks on the prompter. */
 export function LookPanel({
   look,
   rules,
-  text,
+  picture,
   set,
 }: {
   look: Look
   rules: Rules
-  text?: string
+  /** Draw a sample. Without it, a larger picture is already beside the controls. */
+  picture?: boolean
   set: (values: Partial<Look>) => void
 }) {
-  const script = useMemo(() => parse(text || sample), [text])
   const reset = () =>
     set(
       Object.fromEntries(
-        Object.entries(rules)
-          .filter(([name]) => !["screen", "mic", "speech_model"].includes(name))
-          .map(([name, rule]) => [name, rule.default])
+        [...numbers, "font" as const, "align" as const].map((name) => [
+          name,
+          rules[name].default,
+        ])
       )
     )
 
@@ -93,13 +96,15 @@ export function LookPanel({
           Reset
         </Button>
       </div>
-      <Screen
-        script={script}
-        at={0}
-        look={look}
-        role="img"
-        aria-label="Preview of the text on the prompter"
-      />
+      {picture && (
+        <Screen
+          script={sample}
+          at={5}
+          look={look}
+          role="img"
+          aria-label="Sample of the text on the prompter"
+        />
+      )}
       <FieldGroup>
         {numbers.map((name) => (
           <Amount
@@ -138,32 +143,14 @@ export function LookPanel({
             value={[look.align]}
             onValueChange={(next) => next[0] && set({ align: next[0] })}
           >
-            <ToggleGroupItem value="left">Left</ToggleGroupItem>
-            <ToggleGroupItem value="center">Center</ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-        <Field>
-          <FieldLabel id="time-left">Time left on the prompter</FieldLabel>
-          <ToggleGroup
-            aria-labelledby="time-left"
-            variant="outline"
-            value={[look.time_left]}
-            onValueChange={(next) => next[0] && set({ time_left: next[0] })}
-          >
-            <ToggleGroupItem value="show">Show</ToggleGroupItem>
-            <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-        <Field>
-          <FieldLabel id="notes">{rules.notes.label}</FieldLabel>
-          <ToggleGroup
-            aria-labelledby="notes"
-            variant="outline"
-            value={[look.notes]}
-            onValueChange={(next) => next[0] && set({ notes: next[0] })}
-          >
-            <ToggleGroupItem value="show">Show</ToggleGroupItem>
-            <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
+            <ToggleGroupItem value="left">
+              <TextAlignStartIcon data-icon="inline-start" />
+              Left
+            </ToggleGroupItem>
+            <ToggleGroupItem value="center">
+              <TextAlignCenterIcon data-icon="inline-start" />
+              Center
+            </ToggleGroupItem>
           </ToggleGroup>
         </Field>
       </FieldGroup>

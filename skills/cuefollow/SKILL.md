@@ -43,7 +43,8 @@ Editing a file in the scripts folder also works: the screen follows within a sec
 | "Bigger", "narrower", "another font" | `cuefollow set size=64 width=70 font=Georgia`. `cuefollow settings` gives limits. Unless they say how much, change by about 10 |
 | "Go back", "start that part again" | `cuefollow back`, `cuefollow back part` |
 | "Go to part 5", "to the ending" | `cuefollow go 5`, `cuefollow go "words of a title or of the text"`. Check `part.title` in the reply |
-| "What do I record again?" | `cuefollow report`; `cuefollow takes` lists older readings |
+| "What do I record again?" | `cuefollow report`; `cuefollow takes` lists older readings. With `warnings` in the answer, Last take is off: these are old takes, not the last reading. Say so, and ask before you turn it on. |
+| "Turn off the last take / the keyboard shortcuts" | `cuefollow set last_take=off` (new readings are not saved, old ones stay) or `cuefollow set shortcuts=off` (`shortcuts` in `status` is then empty) |
 | "Use my phone" | `cuefollow panel`, then **Use your phone**. Needs Tailscale on both devices. `cuefollow phone` prints the same link, which holds a secret key: show it to the user only |
 | "What are the shortcuts?" | `cuefollow status`, field `shortcuts` |
 | "Use another speech model" | Read https://github.com/Today20092/cuefollow/blob/main/docs/models.md |

@@ -1,4 +1,10 @@
-import { PowerIcon } from "lucide-react"
+import {
+  BookOpenTextIcon,
+  FilePenLineIcon,
+  ListChecksIcon,
+  PowerIcon,
+  SettingsIcon,
+} from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -16,11 +22,12 @@ import {
   type ScriptText,
   type Status,
 } from "@/api"
-import { LookPanel } from "@/look"
 import { UsePhone } from "@/phone"
+import { DisplayMode } from "@/pictures"
 import { Read, type Voice } from "@/read"
 import { getReport, LastTake, type Report, type Take } from "@/report"
 import { Scripts } from "@/scripts"
+import { Settings } from "@/settings"
 import { Setup, type Step } from "@/setup"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -40,6 +47,7 @@ function screenHelp({ on, shown_on, elgato, settings }: Status) {
   if (wantsElgato && elgato.plugged_in && !elgato.screen_ready)
     return {
       title: "Windows does not see the Elgato as a screen yet",
+      picture: true,
       text: "In Elgato Studio, select the Prompter and switch it to Display mode. In the older Camera Hub, set Prompter > Content > Type to Display.",
     }
   if (on && shown_on === "Window" && settings.screen !== "Window")
@@ -63,12 +71,17 @@ function voiceOf({ on, problem, paused }: Status, still: number): Voice {
   return still < 3000 ? "following" : "lost"
 }
 
-type View = "script" | "read" | "take"
+type View = "script" | "read" | "take" | "settings"
+const views = [
+  ["script", "Script", FilePenLineIcon],
+  ["read", "Read", BookOpenTextIcon],
+  ["take", "Last take", ListChecksIcon],
+] as const
 
 export function App() {
   const [status, setStatus] = useState<Status>()
   const [stopped, setStopped] = useState("")
-  const [view, setView] = useState<View>("script")
+  const [wanted, setView] = useState<View>("script")
   const [rules, setRules] = useState<Rules>()
   const [list, setList] = useState<ScriptInfo[]>()
   const [folder, setFolder] = useState("")
@@ -149,8 +162,12 @@ export function App() {
     list?.find((s) => s.name === status?.script) ??
     list?.[0]
 
-  // The text that the prompter draws, or that it would draw: the open script while writing.
-  const drawn = view === "script" ? open?.name : (status?.script ?? undefined)
+  // Turned off in the settings or by a command: there is no such view.
+  const keepsTakes = status?.settings.last_take === "on"
+  const view = wanted === "take" && !keepsTakes ? "read" : wanted
+
+  // The text that the prompter draws.
+  const drawn = status?.script ?? undefined
   const version = list?.find((s) => s.name === drawn)?.version
   useEffect(() => {
     if (!drawn || !version) return
@@ -169,7 +186,7 @@ export function App() {
   const loaded = useRef(false)
   const newest = useRef<string>(undefined)
   useEffect(() => {
-    if (on === undefined) return
+    if (on === undefined || !keepsTakes) return
     const first = !loaded.current
     loaded.current = true
     if (on) return // The newest take is the one being read.
@@ -186,7 +203,7 @@ export function App() {
       },
       () => setReport(undefined)
     )
-  }, [on])
+  }, [on, keepsTakes])
 
   const readFrom = (script: string, line: string) => {
     void act("on", { script }).then((done) => {
@@ -234,32 +251,29 @@ export function App() {
             value={[view]}
             onValueChange={(next) => next[0] && setView(next[0] as View)}
           >
-            {(
-              [
-                ["script", "Script"],
-                ["read", "Read"],
-                ["take", "Last take"],
-              ] as const
-            ).map(([name, label]) => (
-              <ToggleGroupItem
-                key={name}
-                value={name}
-                className="h-10 px-4! aria-pressed:bg-primary aria-pressed:text-primary-foreground max-sm:flex-1"
-              >
-                {label}
-                {name === "take" && !!report?.again && (
-                  <span
-                    className="tabular-nums"
-                    aria-label={`${report.again} to record again`}
-                  >
-                    ({report.again})
-                  </span>
-                )}
-              </ToggleGroupItem>
-            ))}
+            {views
+              .filter(([name]) => name !== "take" || keepsTakes)
+              .map(([name, label, Icon]) => (
+                <ToggleGroupItem
+                  key={name}
+                  value={name}
+                  className="h-10 px-4! aria-pressed:bg-primary aria-pressed:text-primary-foreground max-sm:flex-1"
+                >
+                  <Icon data-icon="inline-start" className="max-md:hidden" />
+                  {label}
+                  {name === "take" && !!report?.again && (
+                    <span
+                      className="tabular-nums"
+                      aria-label={`${report.again} to record again`}
+                    >
+                      ({report.again})
+                    </span>
+                  )}
+                </ToggleGroupItem>
+              ))}
           </ToggleGroup>
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {status.on && (
             <Button
               variant="destructive"
@@ -271,6 +285,14 @@ export function App() {
             </Button>
           )}
           <UsePhone />
+          <Button
+            variant={view === "settings" ? "secondary" : "outline"}
+            aria-current={view === "settings" ? "page" : undefined}
+            onClick={() => setView("settings")}
+          >
+            <SettingsIcon data-icon="inline-start" />
+            <span className="max-sm:sr-only">Settings</span>
+          </Button>
         </div>
       </header>
 
@@ -283,14 +305,14 @@ export function App() {
         </Alert>
       )}
 
-      {rules && (
+      {rules && view !== "take" && (
         <Setup
           look={status.settings}
           rules={rules}
           refresh={readRules}
           set={set}
           bad={bad}
-          help={view === "script"}
+          help={view === "settings"}
           says={{
             mic: deaf && noMic ? "Not connected" : "",
             speech_model:
@@ -304,10 +326,11 @@ export function App() {
         />
       )}
 
-      {help && (
+      {help && view !== "take" && (
         <Alert>
           <AlertTitle>{help.title}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-2">
+            {help.picture && view !== "read" && <DisplayMode />}
             <span className="flex-1 basis-64">{help.text}</span>
             <Button
               size="sm"
@@ -322,10 +345,7 @@ export function App() {
       )}
 
       {/* Stays in the page, so that words that could not be saved yet are not lost. */}
-      <div
-        hidden={view !== "script"}
-        className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 not-[[hidden]]:lg:grid-cols-[minmax(0,1fr)_20rem]"
-      >
+      <div hidden={view !== "script"}>
         <Scripts
           list={list}
           folder={folder}
@@ -335,15 +355,10 @@ export function App() {
           refresh={refresh}
           choose={setChosen}
           act={act}
+          look={status.settings}
+          rules={rules}
+          set={set}
         />
-        {rules && (
-          <LookPanel
-            look={status.settings}
-            rules={rules}
-            text={view === "script" ? shown : undefined}
-            set={set}
-          />
-        )}
       </div>
       {view === "read" && (
         <Read
@@ -351,7 +366,7 @@ export function App() {
           text={shown}
           voice={voice}
           live={live}
-          report={report}
+          report={keepsTakes ? report : undefined}
           act={act}
           readFrom={readFrom}
           trouble={
@@ -373,6 +388,9 @@ export function App() {
             )
           }
         />
+      )}
+      {view === "settings" && rules && (
+        <Settings look={status.settings} rules={rules} live={live} set={set} />
       )}
       {view === "take" && (
         <LastTake

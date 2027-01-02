@@ -1,4 +1,19 @@
-import { PauseIcon, PlayIcon, PowerIcon } from "lucide-react"
+import {
+  AudioLinesIcon,
+  EarIcon,
+  FilePenLineIcon,
+  LoaderCircleIcon,
+  MicIcon,
+  MicOffIcon,
+  PauseIcon,
+  PlayIcon,
+  PowerIcon,
+  RewindIcon,
+  RotateCcwIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import type { Act, Status } from "@/api"
@@ -22,16 +37,17 @@ import { Progress } from "@/components/ui/progress"
 
 export type Voice = "off" | "loading" | "deaf" | "paused" | "following" | "lost"
 
-const voices: Record<Voice, [string, string]> = {
-  off: ["Off. The microphone is off too.", "bg-muted-foreground"],
-  loading: ["Getting ready…", "bg-muted-foreground"],
-  deaf: ["It cannot hear you", "bg-destructive"],
+const voices: Record<Voice, [string, string, LucideIcon]> = {
+  off: ["Off. The microphone is off too.", "text-muted-foreground", PowerIcon],
+  loading: ["Getting ready…", "text-muted-foreground", LoaderCircleIcon],
+  deaf: ["It cannot hear you", "text-destructive", MicOffIcon],
   paused: [
     "Paused. Press Continue to follow your voice again.",
-    "bg-attention",
+    "text-attention",
+    PauseIcon,
   ],
-  following: ["Following your voice", "bg-live"],
-  lost: ["Waiting for the next words of the script", "bg-attention"],
+  following: ["Following your voice", "text-live", AudioLinesIcon],
+  lost: ["Waiting for the next words of the script", "text-attention", EarIcon],
 }
 
 /** The take itself: what the prompter shows, whether it follows, and the ways back after a slip. */
@@ -67,13 +83,14 @@ export function Read({
     (words.length === status.words &&
       words.slice(status.word, status.word + 8).join(" ") === status.next_words)
   const still = !live || !status.on
-  const [says, dot] = voices[voice]
+  const [says, color, Icon] = voices[voice]
   const again =
     report?.script === status.script ? report.lines.filter((l) => l.again) : []
 
   if (!status.script)
     return (
-      <p className="rounded-xl border bg-card p-10 text-center text-muted-foreground">
+      <p className="flex flex-col items-center gap-3 rounded-xl border bg-card p-10 text-center text-muted-foreground">
+        <FilePenLineIcon aria-hidden="true" className="size-8" />
         No script chosen. Open one under Script and press Turn on.
       </p>
     )
@@ -85,14 +102,14 @@ export function Read({
       >
         <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
           <p className="flex items-center gap-2 text-base font-medium">
-            <span
+            <Icon
               aria-hidden="true"
-              className={`size-2.5 shrink-0 rounded-full ${live ? dot : "bg-muted-foreground"}`}
+              className={`size-5 shrink-0 ${live ? color : "text-muted-foreground"}`}
             />
             <span role="status">{live ? says : "Not connected"}</span>
           </p>
           <div className="flex min-w-40 flex-1 items-center gap-2 text-sm text-muted-foreground">
-            <span className="shrink-0">Mic level</span>
+            <MicIcon aria-hidden="true" className="size-4 shrink-0" />
             <Progress
               aria-label="Mic level"
               className="flex-1 [&_[data-slot=progress-track]>*]:bg-live"
@@ -165,11 +182,11 @@ export function Read({
           )}
           {(
             [
-              ["Back a paragraph", "paragraph", -1],
-              ["Restart part", "part", -1],
-              ["Next part", "part", 1],
+              ["Back a paragraph", "paragraph", -1, RewindIcon],
+              ["Restart part", "part", -1, SkipBackIcon],
+              ["Next part", "part", 1, SkipForwardIcon],
             ] as const
-          ).map(([label, unit, by]) => (
+          ).map(([label, unit, by, MoveIcon]) => (
             <Button
               key={label}
               className="h-10"
@@ -177,6 +194,7 @@ export function Read({
               disabled={still}
               onClick={() => void act("move", { unit, by })}
             >
+              <MoveIcon data-icon="inline-start" />
               {label}
             </Button>
           ))}
@@ -190,6 +208,7 @@ export function Read({
                 />
               }
             >
+              <RotateCcwIcon data-icon="inline-start" />
               Start over
             </AlertDialogTrigger>
             <AlertDialogContent>
@@ -212,7 +231,6 @@ export function Read({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Shortcuts list={status.shortcuts} />
         </div>
       </section>
 
@@ -259,6 +277,7 @@ export function Read({
                     disabled={!live}
                     onClick={() => readFrom(report!.script, l.text)}
                   >
+                    <MicIcon data-icon="inline-start" className="self-start" />
                     <span className="line-clamp-2">{l.text}</span>
                   </Button>
                 </li>
@@ -270,6 +289,11 @@ export function Read({
           <p className="text-sm text-muted-foreground">
             Start a line with ## in the script to get parts you can jump to.
           </p>
+        )}
+        {status.shortcuts.length > 0 && (
+          <div className="-mx-2 border-t pt-3">
+            <Shortcuts list={status.shortcuts} />
+          </div>
         )}
       </aside>
     </div>

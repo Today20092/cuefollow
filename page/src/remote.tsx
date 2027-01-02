@@ -1,4 +1,14 @@
-import { PauseIcon, PlayIcon, PowerIcon } from "lucide-react"
+import {
+  LoaderCircleIcon,
+  PauseIcon,
+  PlayIcon,
+  PowerIcon,
+  RewindIcon,
+  RotateCcwIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 
 import type { Status } from "@/api"
@@ -41,6 +51,8 @@ function takeKey() {
   }
   return localStorage.getItem(STORED) ?? ""
 }
+
+const pad = "flex-col gap-1.5 py-3 [&_svg:not([class*='size-'])]:size-8"
 
 const big =
   "h-auto min-h-14 touch-manipulation whitespace-normal text-base active:scale-95"
@@ -94,14 +106,23 @@ export function Remote() {
 
   const off = !status?.on
   const still = off || !!trouble
+  const loading = status?.on && status.problem === "Loading…"
+  const [state, State]: [string, LucideIcon] = off
+    ? ["The prompter is off", PowerIcon]
+    : loading
+      ? ["Getting ready…", LoaderCircleIcon]
+      : status.paused
+        ? ["Paused", PauseIcon]
+        : ["", PlayIcon]
   const deaf = status?.on && status.problem && status.problem !== "Loading…"
-  const move = (label: string, unit: string, by: number) => (
+  const move = (label: string, unit: string, by: number, Icon: LucideIcon) => (
     <Button
       variant="outline"
-      className={big}
+      className={`${big} ${pad}`}
       disabled={still}
       onClick={() => tap(label, "move", { unit, by })}
     >
+      <Icon />
       {label}
     </Button>
   )
@@ -162,19 +183,30 @@ export function Remote() {
             <AlertDescription>{status.problem}</AlertDescription>
           </Alert>
         ) : (
-          <p
-            className={`line-clamp-5 text-3xl leading-snug font-medium ${off || status.paused ? "text-white/70" : ""}`}
-          >
-            {!status
-              ? ""
-              : off
-                ? status.script
-                  ? "The prompter is off."
-                  : "Choose a script on the computer first."
-                : status.problem === "Loading…"
-                  ? "Getting ready…"
+          <>
+            {status && state && (
+              <p
+                className={`flex items-center text-white/80 ${off ? "flex-col gap-4 text-2xl" : "mb-2 gap-2 text-lg"}`}
+              >
+                <State
+                  aria-hidden="true"
+                  className={off ? "size-16" : "size-6"}
+                />
+                {state}
+              </p>
+            )}
+            <p
+              className={`line-clamp-5 text-3xl leading-snug font-medium ${status?.paused ? "text-white/70 [@media(max-height:42rem)]:line-clamp-2" : ""}`}
+            >
+              {!status || loading
+                ? ""
+                : off
+                  ? status.script
+                    ? ""
+                    : "Choose a script on the computer first."
                   : status.next_words || "The end"}
-          </p>
+            </p>
+          </>
         )}
       </section>
 
@@ -210,12 +242,12 @@ export function Remote() {
       </Button>
       {/* Kept while off, so the big button stays where it is. */}
       <div className={`grid grid-cols-2 gap-3 ${off ? "invisible" : ""}`}>
-        {move("Back a paragraph", "paragraph", -1)}
-        {move("Restart part", "part", -1)}
-        {move("Next part", "part", 1)}
+        {move("Back a paragraph", "paragraph", -1, RewindIcon)}
+        {move("Restart part", "part", -1, SkipBackIcon)}
+        {move("Next part", "part", 1, SkipForwardIcon)}
         <Button
           variant="outline"
-          className={big}
+          className={`${big} ${pad}`}
           disabled={still}
           onClick={() =>
             setSure({
@@ -225,6 +257,7 @@ export function Remote() {
             })
           }
         >
+          <RotateCcwIcon />
           Start over
         </Button>
       </div>

@@ -1,4 +1,9 @@
-import { ChevronRightIcon } from "lucide-react"
+import {
+  AudioLinesIcon,
+  ChevronRightIcon,
+  MicIcon,
+  MonitorIcon,
+} from "lucide-react"
 import { Fragment } from "react"
 
 import type { Look, Rules } from "@/api"
@@ -12,9 +17,14 @@ import {
 } from "@/components/ui/select"
 
 const steps = [
-  { name: "mic", id: "mic", label: "Microphone" },
-  { name: "speech_model", id: "speech-model", label: "Speech model" },
-  { name: "screen", id: "screen", label: "Screen" },
+  { name: "mic", id: "mic", label: "Microphone", Icon: MicIcon },
+  {
+    name: "speech_model",
+    id: "speech-model",
+    label: "Speech model",
+    Icon: AudioLinesIcon,
+  },
+  { name: "screen", id: "screen", label: "Screen", Icon: MonitorIcon },
 ] as const
 export type Step = (typeof steps)[number]["name"]
 
@@ -43,7 +53,7 @@ export function Setup({
       aria-label="Microphone, speech model and screen"
       className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-start"
     >
-      {steps.map(({ name, id, label }, i) => (
+      {steps.map(({ name, id, label, Icon }, i) => (
         <Fragment key={name}>
           {i > 0 && (
             <ChevronRightIcon
@@ -52,8 +62,15 @@ export function Setup({
             />
           )}
           <div className="grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:grid-cols-1">
-            <div className="flex min-h-5 min-w-0 items-baseline justify-between gap-x-2 text-sm max-sm:flex-col">
-              <label htmlFor={id} className="shrink-0 font-medium">
+            <div className="flex h-5 min-w-0 items-center justify-between gap-x-2 text-sm max-sm:h-auto max-sm:flex-col max-sm:items-start">
+              <label
+                htmlFor={id}
+                className="flex shrink-0 items-center gap-1.5 font-medium"
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground max-sm:hidden"
+                />
                 {label}
               </label>
               <span

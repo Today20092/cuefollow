@@ -1,6 +1,6 @@
 // Run: node test/script.ts
-import { deepEqual } from "node:assert/strict"
-import { missed, parse, spoken } from "../src/script.ts"
+import { deepEqual, equal } from "node:assert/strict"
+import { formats, missed, parse, spoken } from "../src/script.ts"
 
 const text = `# Name of the script
 ## One [smile] **two**
@@ -41,4 +41,39 @@ deepEqual(missed("With three cameras, at noon.", "with two cameras at noon"), [
   false,
   false,
 ])
+
+// The editor's formatting: what is hidden, and that hiding it leaves what the prompter shows.
+const shows = (script: string) => {
+  const hide = formats(script, 0, script.length).filter(
+    (f) => f.is === "sign" || f.is === "bullet"
+  )
+  return [...script.matchAll(/[^]/g)]
+    .filter((m) => !hide.some((f) => f.from <= m.index && m.index < f.to))
+    .map((m) => m[0])
+    .join("")
+}
+equal(
+  shows(text),
+  `Name of the script
+One [smile] two
+Hello[wave] big wide world, see my site.
+[a note alone]
+   first ✅ item
+12. snake_case and strong
+🎉
+---
+[look up] Last words.`
+)
+const what = (script: string, is: string) =>
+  formats(script, 0, script.length)
+    .filter((f) => f.is === is)
+    .map((f) => script.slice(f.from, f.to))
+deepEqual(what(text, "unsaid"), ["# Name of the script", "_", "---"])
+deepEqual(what(text, "heading"), ["## One [smile] **two**"])
+deepEqual(what("a [note\nover two] b", "note"), ["[note\nover two]"])
+deepEqual(what("# Only a title", "heading"), ["# Only a title"])
+deepEqual(what("**bold [n] more** 2 * 3", "bold"), ["**bold [n] more**"])
+deepEqual(what("**bold** 2 * 3", "unsaid"), ["*"])
+// Lines out of sight are left out.
+equal(formats("## A\n**b**", 0, 3).length, 2)
 console.log("ok")

@@ -1,6 +1,7 @@
 import { MicIcon } from "lucide-react"
 
 import { run } from "@/api"
+import { TakeWithMistake } from "@/pictures"
 import { missed } from "@/script"
 import { Button } from "@/components/ui/button"
 import {
@@ -120,6 +121,7 @@ export function LastTake({
   if (!report)
     return (
       <Empty className="border border-solid bg-card p-10">
+        <TakeWithMistake />
         <EmptyHeader>
           <EmptyTitle>No take yet</EmptyTitle>
           <EmptyDescription>

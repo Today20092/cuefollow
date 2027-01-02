@@ -20,7 +20,7 @@ In a simulation with 5% of the words misheard, 250 restarts each, going back to 
 
 ## When it loses you
 
-Each reading is kept in `CueFollow/takes`: the words heard, never the sound. In a copy of this repository:
+Each reading is kept in `CueFollow/takes`: the words heard, never the sound. With **Last take** off in the settings (`cuefollow set last_take=off`), new readings are not saved and old ones stay. In a copy of this repository:
 
 ```sh
 uv run python -m cuefollow.replay latest

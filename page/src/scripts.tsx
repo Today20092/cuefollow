@@ -1,7 +1,30 @@
-import { PlusIcon, PowerIcon, Trash2Icon } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  AudioLinesIcon,
+  CodeXmlIcon,
+  EyeIcon,
+  FilePenLineIcon,
+  PencilLineIcon,
+  PlusIcon,
+  PowerIcon,
+  ScrollTextIcon,
+  Trash2Icon,
+} from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { Refused, run, type Act, type ScriptInfo, type ScriptText } from "@/api"
+import {
+  Refused,
+  run,
+  type Act,
+  type Look,
+  type Rules,
+  type ScriptInfo,
+  type ScriptText,
+} from "@/api"
+import { LookPanel } from "@/look"
+import { Markdown } from "@/markdown"
+import { Steps } from "@/pictures"
+import { parse } from "@/script"
+import { Screen } from "@/screen"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -30,8 +53,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const say = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : "That did not work.")
@@ -44,6 +67,14 @@ const marks = [
   ["- or 1.", "a list"],
 ]
 
+const modes = [
+  ["live", "Live", PencilLineIcon],
+  ["source", "Source", CodeXmlIcon],
+  ["preview", "Preview", EyeIcon],
+] as const
+type Mode = (typeof modes)[number][0]
+const MODE = "editor-mode"
+
 /** One script. It saves by itself a moment after you stop typing. */
 function Editor({
   info,
@@ -53,6 +84,9 @@ function Editor({
   onRenamed,
   onDeleted,
   act,
+  look,
+  rules,
+  set,
 }: {
   info: ScriptInfo
   on: boolean
@@ -62,12 +96,22 @@ function Editor({
   onRenamed: (name: string) => void
   onDeleted: () => void
   act: Act
+  look: Look
+  rules?: Rules
+  set: (values: Partial<Look>) => void
 }) {
   const [text, setText] = useState<string>()
   const [state, setState] = useState<
     "saved" | "typing" | "conflict" | "failed"
   >("saved")
   const [name, setName] = useState(info.name)
+  const [mode, setMode] = useState<Mode>(
+    () => modes.find(([m]) => m === localStorage.getItem(MODE))?.[0] ?? "live"
+  )
+  const drawn = useMemo(
+    () => (mode === "preview" ? parse(text ?? "") : []),
+    [mode, text]
+  )
   // What is on disk as far as this editor knows, and what still has to be written.
   const disk = useRef("")
   const unsaved = useRef<string>(undefined)
@@ -154,7 +198,7 @@ function Editor({
   return (
     <FieldGroup>
       <div className="flex flex-wrap items-end gap-2">
-        <Field className="min-w-36 flex-1">
+        <Field className="min-w-24 flex-1">
           <FieldLabel htmlFor="name">Name</FieldLabel>
           <Input
             id="name"
@@ -241,10 +285,34 @@ function Editor({
         </Alert>
       )}
 
-      <Field>
-        <div className="flex justify-between gap-2">
-          <FieldLabel htmlFor="text">Script</FieldLabel>
-          <span role="status" className="text-sm text-muted-foreground">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ToggleGroup
+            aria-label="Show the script as"
+            variant="outline"
+            spacing={0}
+            value={[mode]}
+            onValueChange={(next) => {
+              if (!next[0]) return
+              setMode(next[0] as Mode)
+              localStorage.setItem(MODE, next[0])
+            }}
+          >
+            {modes.map(([value, label, Icon]) => (
+              <ToggleGroupItem
+                key={value}
+                value={value}
+                className="h-9 px-3! max-sm:px-2!"
+              >
+                <Icon data-icon="inline-start" />
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <span id="text-label" className="sr-only">
+            Script
+          </span>
+          <span role="status" className="ml-auto text-sm text-muted-foreground">
             {
               {
                 saved: "Saved",
@@ -255,32 +323,54 @@ function Editor({
             }
           </span>
         </div>
-        <Textarea
-          id="text"
-          className="h-[max(20rem,calc(100dvh-26rem))] resize-y p-4 text-base leading-relaxed md:text-base"
-          value={text ?? ""}
-          disabled={text === undefined}
-          aria-describedby="text-help"
-          onChange={(e) => {
-            unsaved.current = e.target.value
-            setText(e.target.value)
-            setState("typing")
-          }}
-        />
-        <FieldDescription
-          id="text-help"
-          className="flex flex-wrap gap-x-5 gap-y-1"
+        {/* Stays in the page, so that undo and the cursor are still there after a look at the preview. */}
+        <div
+          hidden={mode === "preview"}
+          className="flex flex-col gap-3 [[hidden]]:hidden"
         >
-          {marks.map(([sign, does]) => (
-            <span key={sign}>
-              <code className="rounded-sm bg-muted px-1 py-0.5 text-foreground">
-                {sign}
-              </code>{" "}
-              {does}
-            </span>
-          ))}
-        </FieldDescription>
-      </Field>
+          <div className="h-[max(20rem,calc(100dvh-23rem))] resize-y overflow-hidden rounded-lg border border-input focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+            {text !== undefined && (
+              <Markdown
+                value={text}
+                live={mode !== "source"}
+                aria-labelledby="text-label"
+                aria-describedby="text-help"
+                onChange={(now) => {
+                  unsaved.current = now
+                  setText(now)
+                  setState("typing")
+                }}
+              />
+            )}
+          </div>
+          <FieldDescription
+            id="text-help"
+            className="flex flex-wrap gap-x-5 gap-y-1"
+          >
+            {marks.map(([sign, does]) => (
+              <span key={sign}>
+                <code className="rounded-sm bg-muted px-1 py-0.5 text-foreground">
+                  {sign}
+                </code>{" "}
+                {does}
+              </span>
+            ))}
+          </FieldDescription>
+        </div>
+        {mode === "preview" && (
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+            <Screen
+              script={drawn}
+              at={0}
+              look={look}
+              tabIndex={0}
+              role="region"
+              aria-label="Preview of the script on the prompter"
+            />
+            {rules && <LookPanel look={look} rules={rules} set={set} />}
+          </div>
+        )}
+      </div>
     </FieldGroup>
   )
 }
@@ -295,6 +385,9 @@ export function Scripts({
   refresh,
   choose,
   act,
+  look,
+  rules,
+  set,
 }: {
   list?: ScriptInfo[]
   folder: string
@@ -304,6 +397,9 @@ export function Scripts({
   refresh: () => Promise<void>
   choose: (name?: string) => void
   act: Act
+  look: Look
+  rules?: Rules
+  set: (values: Partial<Look>) => void
 }) {
   const [added, setAdded] = useState<string>()
   const openRow = useRef<HTMLLIElement>(null)
@@ -385,6 +481,9 @@ export function Scripts({
             live={live}
             isNew={open.name === added}
             act={act}
+            look={look}
+            rules={rules}
+            set={set}
             onRenamed={(name) => {
               choose(name)
               void refresh()
@@ -397,6 +496,13 @@ export function Scripts({
         ) : (
           list && (
             <Empty>
+              <Steps
+                steps={[
+                  [FilePenLineIcon, "Write"],
+                  [AudioLinesIcon, "Read out loud"],
+                  [ScrollTextIcon, "It follows you"],
+                ]}
+              />
               <EmptyHeader>
                 <EmptyTitle>No scripts yet</EmptyTitle>
                 <EmptyDescription>

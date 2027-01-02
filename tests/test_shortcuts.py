@@ -30,7 +30,7 @@ def free(i: int) -> bool:
     return got
 
 
-app = SimpleNamespace(on=threading.Event(), paused=False, calls=queue.Queue())
+app = SimpleNamespace(on=threading.Event(), look={"shortcuts": "on"}, paused=False, calls=queue.Queue())
 keys = Shortcuts(app, test=True)
 assert keys.modifiers == 0xF  # Never the owner's keys.
 # Windows itself may own one (Win+Ctrl+Alt+Shift+Space here), which is the "taken" case for real.
@@ -77,4 +77,13 @@ until(lambda: all(free(i) for i in [*mine, 3]))
 user32.PostThreadMessageW(keys.native_id, WM_HOTKEY, 1, 0)
 time.sleep(0.3)
 assert app.calls.empty()
+
+# Turned off in the settings: no key is taken while the prompter is on, and turning them on needs no restart.
+app.look["shortcuts"] = "off"
+app.on.set()
+time.sleep(0.3)
+assert all(free(i) for i in [*mine, 3])
+assert keys.listing() == []
+app.look["shortcuts"] = "on"
+until(lambda: not free(3))
 print("ok")

@@ -17,7 +17,9 @@ export function Shortcuts({ list }: { list: Status["shortcuts"] }) {
   return (
     <>
       <Dialog>
-        <DialogTrigger render={<Button variant="ghost" className="h-10" />}>
+        <DialogTrigger
+          render={<Button variant="ghost" className="h-10 px-2" />}
+        >
           <KeyboardIcon data-icon="inline-start" />
           Shortcuts
         </DialogTrigger>
@@ -46,7 +48,7 @@ export function Shortcuts({ list }: { list: Status["shortcuts"] }) {
         </DialogContent>
       </Dialog>
       {taken.length > 0 && (
-        <p role="status" className="w-full text-sm text-destructive">
+        <p role="status" className="w-full px-2 text-sm text-destructive">
           Another program already uses {taken.map((s) => s.keys).join(", ")}.
           Those keys do not work here.
         </p>

@@ -123,6 +123,8 @@ SETTINGS: dict[str, dict] = {
     "mic": {"label": "Microphone", "default": DEFAULT_MIC},
     "speech_model": {"label": "Speech model", "default": speech.AUTO},
     "time_left": {"label": "Time left", "default": "show", "choices": ["show", "hide"]},
+    "last_take": {"label": "Last take", "default": "on", "choices": ["on", "off"]},
+    "shortcuts": {"label": "Keyboard shortcuts", "default": "on", "choices": ["on", "off"]},
 }
 
 
@@ -465,7 +467,10 @@ class Prompter:
             self.new_take()
 
     def new_take(self) -> None:
-        """Start a new record: the prompter was turned on, or its text changed."""
+        """Start a new record: the prompter was turned on, or its text or `last_take` changed."""
+        self.take = None
+        if self.look["last_take"] == "off":
+            return
         script = self.look["script"]
         self.take = Recorder(TAKES, script, read_file(script_file(script)), self.tracker.at, self.heard)
 
@@ -483,6 +488,8 @@ class Prompter:
         if changed:
             self.remember(**new)
             self.stale = True
+            if "last_take" in changed and self.on.is_set():
+                self.new_take()
         return changed
 
     def lay_out(self) -> None:
@@ -787,16 +794,19 @@ class Prompter:
                     ],
                 }
             case "takes" | "report":  # Long work: Door runs these outside the window's thread.
+                off = self.look["last_take"] == "off"
+                note = "Last take is off, so new readings are not saved. `cuefollow set last_take=on` turns it on."
+                extra = {"warnings": [note]} if off else {}
                 if command == "takes":
-                    return {"takes": report.take_list(TAKES)}
+                    return {"takes": report.take_list(TAKES)} | extra
                 found = report.take_report(TAKES, given.get("take"))
                 if not found:
                     raise Refused(
                         "no_take",
-                        "No such take. A take is kept once someone has read out loud.",
+                        note if off else "No such take. A take is kept once someone has read out loud.",
                         next=[{"run": "cuefollow takes"}],
                     )
-                return found
+                return found | extra
             case "read":
                 file = script_file(given["name"])
                 return {

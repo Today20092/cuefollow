@@ -10,6 +10,8 @@ export type Look = {
   speech_model: string
   screen: string
   time_left: string
+  last_take: string
+  shortcuts: string
 }
 export type Status = {
   on: boolean
